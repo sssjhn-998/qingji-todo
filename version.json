@@ -1,0 +1,8 @@
+﻿{
+    "versionCode":  11,
+    "versionName":  "1.4.6",
+    "releaseNotes":  "1. 彻底解决灵动岛缩小后被状态栏遮挡且点不开：定位至系统状态栏与挖孔安全区正下方 4dp，100% 脱离 OriginOS 状态栏图层与触控截获区，支持无限次流畅开合；紧凑胶囊直接显示任务标题摘要与倒计时\n2. 彻底解决锁屏按电源键不显示待办：双引擎升级——移除锁屏通知 .setSilent(true) 并采用 DecoratedCustomViewStyle 修复 OriginOS 折叠隐藏，同时新增真·锁屏壁纸小组件页（LockScreenWidgetActivity），按电源键亮屏直接展示苹果风毛玻璃待办小组件并支持逐条勾选\n3. 设置页新增「预览锁屏小组件」与「开启 vivo 锁屏显示权限」一键直达",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.4.6/qingji-todo-v1.4.6.apk",
+    "sha256":  "1256922cb55b7be564ee0789d116a15bb962c5270ec78b93d75ccb15dfdc8c5b",
+    "forceUpdate":  false
+}
