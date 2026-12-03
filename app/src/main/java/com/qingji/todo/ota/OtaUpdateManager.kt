@@ -78,10 +78,13 @@ object OtaUpdateManager {
     }
 
     /**
-     * 检查 OTA 升级：自动对 jsDelivr 国内多节点及 GitHub API 进行故障转移，无需梯子直连
+     * 检查 OTA 升级：
+     * 1. 先通过 jsDelivr 实时元数据 API（data.jsdelivr.com）秒级拉取最新 ota-vX.Y.Z 标签（零缓存延迟、免手动换链）；
+     * 2. 再拉取对应不可变标签下的 version.json，并自动在多 CDN 节点与 GitHub API 间容灾切换。
      */
     suspend fun checkForUpdate(feedUrl: String): Result<OtaReleaseInfo?> = withContext(Dispatchers.IO) {
-        val candidates = buildCandidateFeedUrls(feedUrl)
+        val dynamicUrls = resolveRealtimeTagFeedUrls(feedUrl)
+        val candidates = (dynamicUrls + buildCandidateFeedUrls(feedUrl)).distinct()
         if (candidates.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("请先填写 OTA 更新源地址"))
         }
@@ -121,6 +124,56 @@ object OtaUpdateManager {
         }
 
         Result.failure(lastError ?: IllegalStateException("无法连接更新服务器，请检查网络连接"))
+    }
+
+    internal fun extractGithubOwnerRepo(raw: String): Pair<String, String>? {
+        val trimmed = raw.trim().trimEnd('/')
+        val jsdGh = Regex("^https?://[^/]*jsdelivr\\.net/gh/([^/]+)/([^/@]+)(?:@[^/]*)?/.*$").find(trimmed)
+        if (jsdGh != null) {
+            return jsdGh.groupValues[1] to jsdGh.groupValues[2]
+        }
+        val ghRepo = Regex("^https?://github\\.com/([^/]+)/([^/]+)(?:/.*)?$").find(trimmed)
+        if (ghRepo != null) {
+            return ghRepo.groupValues[1] to ghRepo.groupValues[2].removeSuffix(".git")
+        }
+        return null
+    }
+
+    internal fun pickLatestOtaTag(versions: List<String>): String? {
+        return versions
+            .filter { it.startsWith("ota-v", ignoreCase = true) }
+            .maxWithOrNull { a, b ->
+                compareSemver(a.removePrefix("ota-"), b.removePrefix("ota-"))
+            }
+    }
+
+    private fun resolveRealtimeTagFeedUrls(feedUrl: String): List<String> {
+        val (owner, repo) = extractGithubOwnerRepo(feedUrl) ?: return emptyList()
+        var conn: HttpURLConnection? = null
+        return try {
+            val apiUrl = "https://data.jsdelivr.com/v1/package/gh/$owner/$repo"
+            conn = openWithRedirects(apiUrl, accept = "application/json", connectTimeoutMs = 6_000)
+            if (conn.responseCode !in 200..299) return emptyList()
+            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                .trimStart('\uFEFF')
+                .trim()
+            val json = JSONObject(raw)
+            val versionsArr = json.optJSONArray("versions") ?: return emptyList()
+            val versions = buildList {
+                for (i in 0 until versionsArr.length()) {
+                    val v = versionsArr.optString(i).trim()
+                    if (v.isNotEmpty()) add(v)
+                }
+            }
+            val latestTag = pickLatestOtaTag(versions) ?: return emptyList()
+            jsDelivrMirrors.map { host ->
+                "https://$host/gh/$owner/$repo@$latestTag/version.json"
+            }
+        } catch (_: Exception) {
+            emptyList()
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private fun buildCandidateFeedUrls(raw: String): List<String> {

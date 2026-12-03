@@ -80,10 +80,24 @@ class IslandAndOtaTest {
 
     @Test
     fun semverComparisonHandlesMultiDigitVersions() {
-        assertTrue(OtaUpdateManager.compareSemver("1.4.7", "1.4.6") > 0)
-        assertEquals(0, OtaUpdateManager.compareSemver("v1.4.7", "1.4.7"))
+        assertTrue(OtaUpdateManager.compareSemver("1.5.2", "1.5.1") > 0)
+        assertEquals(0, OtaUpdateManager.compareSemver("v1.5.2", "1.5.2"))
         assertTrue(OtaUpdateManager.compareSemver("1.10.0", "1.9.9") > 0)
-        assertTrue(OtaUpdateManager.compareSemver("1.4.2", "1.4.7") < 0)
+        assertTrue(OtaUpdateManager.compareSemver("1.4.2", "1.5.2") < 0)
+    }
+
+    @Test
+    fun realtimeOtaTagDiscoveryPicksHighestOtaTagAndExtractsRepo() {
+        val repo1 = OtaUpdateManager.extractGithubOwnerRepo("https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota/version.json")
+        assertEquals("sssjhn-998" to "qingji-todo", repo1)
+
+        val repo2 = OtaUpdateManager.extractGithubOwnerRepo("https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.1/version.json")
+        assertEquals("sssjhn-998" to "qingji-todo", repo2)
+
+        val latest = OtaUpdateManager.pickLatestOtaTag(
+            listOf("1.5.2", "ota-v1.4.9", "ota-v1.5.2", "ota-v1.5.1", "ota-v1.10.0")
+        )
+        assertEquals("ota-v1.10.0", latest)
     }
 
     @Test

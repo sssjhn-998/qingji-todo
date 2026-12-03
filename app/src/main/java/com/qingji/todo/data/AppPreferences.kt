@@ -76,7 +76,13 @@ object AppPreferences {
 
     fun getOtaFeedUrl(context: Context): String {
         val saved = prefs(context).getString(KEY_OTA_FEED_URL, null)?.trim()
-        return if (saved.isNullOrEmpty()) DEFAULT_OTA_FEED_URL else saved
+        if (saved.isNullOrEmpty()) return DEFAULT_OTA_FEED_URL
+        // 自动自愈此前临时粘贴的固定版本/提交链接（@ota-vX.Y.Z 或 @commitHash），统一回到永久自动发现地址
+        if (saved.contains("sssjhn-998/qingji-todo@", ignoreCase = true) && !saved.contains("@ota/", ignoreCase = true)) {
+            setOtaFeedUrl(context, DEFAULT_OTA_FEED_URL)
+            return DEFAULT_OTA_FEED_URL
+        }
+        return saved
     }
 
     fun setOtaFeedUrl(context: Context, url: String) {

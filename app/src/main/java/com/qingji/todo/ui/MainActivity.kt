@@ -11,11 +11,27 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -71,6 +87,9 @@ class MainActivity : ComponentActivity() {
     private var otaUiState by mutableStateOf<OtaUiState>(OtaUiState.Idle)
     private var otaFeedUrl by mutableStateOf("")
     private var otaAutoPushEnabled by mutableStateOf(true)
+    private var showAutoUpdateDialog by mutableStateOf(false)
+    private var dismissedAutoUpdateVersionCode by mutableStateOf(0)
+    private var lastAutoOtaCheckAtMs: Long = 0L
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -131,6 +150,7 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(Unit) {
                     if (otaAutoPushEnabled && otaFeedUrl.isNotBlank()) {
+                        lastAutoOtaCheckAtMs = System.currentTimeMillis()
                         checkForOtaUpdate(otaFeedUrl, silent = true)
                     }
                 }
@@ -143,6 +163,12 @@ class MainActivity : ComponentActivity() {
                             LockScreenWakeService.syncState(this@MainActivity)
                             lifecycleScope.launch {
                                 (application as TodoApplication).repository.syncExternalSurfaces()
+                            }
+                            // 每次重新回到 App（间隔 >= 2 分钟）自动静默检查新版本
+                            val now = System.currentTimeMillis()
+                            if (otaAutoPushEnabled && otaFeedUrl.isNotBlank() && now - lastAutoOtaCheckAtMs >= 120_000L) {
+                                lastAutoOtaCheckAtMs = now
+                                checkForOtaUpdate(otaFeedUrl, silent = true)
                             }
                         } else if (event == Lifecycle.Event.ON_STOP) {
                             // 退后台或即将锁屏时静默刷新一次锁屏待办清单，确保亮屏立即可见
@@ -300,6 +326,84 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this, "已发送 OTA 升级测试推送，请在通知栏查看", Toast.LENGTH_SHORT).show()
                     }
                 )
+
+                // 打开软件自动发现新版本时，直接在首页弹出简洁升级卡片（一键下载并自动拉起安装）
+                if (showAutoUpdateDialog && !showSettingsSheet) {
+                    val st = otaUiState
+                    val dialogInfo = when (st) {
+                        is OtaUiState.Available -> st.info
+                        is OtaUiState.Downloading -> st.info
+                        is OtaUiState.ReadyToInstall -> st.info
+                        else -> null
+                    }
+                    if (dialogInfo != null) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                if (st !is OtaUiState.Downloading) {
+                                    dismissedAutoUpdateVersionCode = dialogInfo.versionCode
+                                    showAutoUpdateDialog = false
+                                }
+                            },
+                            shape = RoundedCornerShape(24.dp),
+                            title = {
+                                Text(
+                                    text = "发现新版本 v${dialogInfo.versionName}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.sp
+                                )
+                            },
+                            text = {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    Text(text = dialogInfo.releaseNotes, fontSize = 13.sp, lineHeight = 19.sp)
+                                    if (st is OtaUiState.Downloading) {
+                                        Spacer(modifier = Modifier.height(14.dp))
+                                        LinearProgressIndicator(
+                                            progress = { st.progress },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(3.dp)),
+                                            strokeCap = StrokeCap.Round
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "正在自动下载新版… ${(st.progress * 100).toInt()}%",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                Button(
+                                    enabled = st !is OtaUiState.Downloading,
+                                    onClick = { handleDownloadAndInstallOta(dialogInfo) },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Text(
+                                        text = when (st) {
+                                            is OtaUiState.Downloading -> "下载中…"
+                                            is OtaUiState.ReadyToInstall -> "立即安装"
+                                            else -> "立即更新"
+                                        }
+                                    )
+                                }
+                            },
+                            dismissButton = {
+                                if (st !is OtaUiState.Downloading) {
+                                    TextButton(
+                                        onClick = {
+                                            dismissedAutoUpdateVersionCode = dialogInfo.versionCode
+                                            showAutoUpdateDialog = false
+                                        }
+                                    ) {
+                                        Text("稍后再说")
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -405,6 +509,9 @@ class MainActivity : ComponentActivity() {
                         otaUiState = OtaUiState.Available(release)
                         if (otaAutoPushEnabled) {
                             OtaUpdateManager.pushUpdateNotification(this@MainActivity, release)
+                        }
+                        if (release.versionCode > dismissedAutoUpdateVersionCode) {
+                            showAutoUpdateDialog = true
                         }
                     } else if (!silent) {
                         otaUiState = OtaUiState.UpToDate(BuildConfig.VERSION_NAME)
