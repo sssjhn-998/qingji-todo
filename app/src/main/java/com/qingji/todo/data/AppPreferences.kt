@@ -17,7 +17,7 @@ object AppPreferences {
     private const val KEY_OTA_FEED_URL = "ota_feed_url"
     private const val KEY_OTA_AUTO_PUSH = "ota_auto_push"
     private const val KEY_OTA_LAST_NOTIFIED_VERSION = "ota_last_notified_version"
-    const val DEFAULT_OTA_FEED_URL = "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota/version.json"
+    const val DEFAULT_OTA_FEED_URL = "https://sssjhn-998.github.io/qingji-todo/version.json"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -77,8 +77,8 @@ object AppPreferences {
     fun getOtaFeedUrl(context: Context): String {
         val saved = prefs(context).getString(KEY_OTA_FEED_URL, null)?.trim()
         if (saved.isNullOrEmpty()) return DEFAULT_OTA_FEED_URL
-        // 自动自愈此前临时粘贴的固定版本/提交链接（@ota-vX.Y.Z 或 @commitHash），统一回到永久自动发现地址
-        if (saved.contains("sssjhn-998/qingji-todo@", ignoreCase = true) && !saved.contains("@ota/", ignoreCase = true)) {
+        // 自动自愈旧版 jsDelivr / 临时固定版本链接，统一升级至 GitHub Pages 零延迟永久地址
+        if (saved.contains("sssjhn-998/qingji-todo", ignoreCase = true) && !saved.startsWith("https://sssjhn-998.github.io/", ignoreCase = true)) {
             setOtaFeedUrl(context, DEFAULT_OTA_FEED_URL)
             return DEFAULT_OTA_FEED_URL
         }

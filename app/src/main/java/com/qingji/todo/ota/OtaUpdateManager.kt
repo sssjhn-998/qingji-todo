@@ -78,22 +78,34 @@ object OtaUpdateManager {
     }
 
     /**
-     * 检查 OTA 升级：
-     * 1. 先通过 jsDelivr 实时元数据 API（data.jsdelivr.com）秒级拉取最新 ota-vX.Y.Z 标签（零缓存延迟、免手动换链）；
-     * 2. 再拉取对应不可变标签下的 version.json，并自动在多 CDN 节点与 GitHub API 间容灾切换。
+     * 检查 OTA 升级（多源实时择优引擎）：
+     * 1. 优先直连 GitHub Pages（?t=时间戳，零边缘缓存延迟，发布 15 秒内即生效）；
+     * 2. 自动串联 jsDelivr 实时标签 API（data.jsdelivr.com）与多 CDN 节点容灾；
+     * 3. 遇到旧缓存节点不提前结束，自动取所有可达源中的最高版本，彻底告别手动换链。
      */
     suspend fun checkForUpdate(feedUrl: String): Result<OtaReleaseInfo?> = withContext(Dispatchers.IO) {
+        val ownerRepo = extractGithubOwnerRepo(feedUrl)
+        val pagesUrl = ownerRepo?.let { (owner, repo) ->
+            "https://$owner.github.io/$repo/version.json?t=${System.currentTimeMillis()}"
+        }
         val dynamicUrls = resolveRealtimeTagFeedUrls(feedUrl)
-        val candidates = (dynamicUrls + buildCandidateFeedUrls(feedUrl)).distinct()
+        val candidates = buildList {
+            if (pagesUrl != null) add(pagesUrl)
+            addAll(dynamicUrls)
+            addAll(buildCandidateFeedUrls(feedUrl))
+        }.distinct()
         if (candidates.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("请先填写 OTA 更新源地址"))
         }
 
         var lastError: Exception? = null
+        var anySucceeded = false
+        var bestUpdate: OtaReleaseInfo? = null
+
         for (candidate in candidates) {
             var conn: HttpURLConnection? = null
             try {
-                conn = openWithRedirects(candidate, accept = "application/vnd.github+json, application/json", connectTimeoutMs = 8_000)
+                conn = openWithRedirects(candidate, accept = "application/vnd.github+json, application/json", connectTimeoutMs = 6_000)
                 val code = conn.responseCode
                 if (code !in 200..299) {
                     lastError = IllegalStateException("节点返回 HTTP $code")
@@ -108,14 +120,33 @@ object OtaUpdateManager {
                     lastError = IllegalStateException("更新清单缺少安装包地址")
                     continue
                 }
+                anySucceeded = true
 
-                val hasUpdate = if (parsed.isFromGitHub) {
+                val isNewerThanLocal = if (parsed.isFromGitHub) {
                     compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
                 } else {
                     parsed.versionCode > BuildConfig.VERSION_CODE ||
                         compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
                 }
-                return@withContext Result.success(if (hasUpdate) parsed else null)
+
+                if (isNewerThanLocal) {
+                    val prev = bestUpdate
+                    if (prev == null ||
+                        parsed.versionCode > prev.versionCode ||
+                        compareSemver(parsed.versionName, prev.versionName) > 0
+                    ) {
+                        bestUpdate = parsed
+                    }
+                    // 来自零缓存 GitHub Pages 或不可变标签的新版可直接返回，秒速弹窗
+                    if (candidate.contains(".github.io/", ignoreCase = true) ||
+                        candidate.contains("@ota-v", ignoreCase = true)
+                    ) {
+                        return@withContext Result.success(bestUpdate)
+                    }
+                } else if (candidate.contains(".github.io/", ignoreCase = true)) {
+                    // GitHub Pages 是实时权威源，若它已确认已是最新版，直接结束无需再等慢节点
+                    return@withContext Result.success(null)
+                }
             } catch (e: Exception) {
                 lastError = e
             } finally {
@@ -123,11 +154,21 @@ object OtaUpdateManager {
             }
         }
 
-        Result.failure(lastError ?: IllegalStateException("无法连接更新服务器，请检查网络连接"))
+        if (bestUpdate != null) {
+            Result.success(bestUpdate)
+        } else if (anySucceeded) {
+            Result.success(null)
+        } else {
+            Result.failure(lastError ?: IllegalStateException("无法连接更新服务器，请检查网络连接"))
+        }
     }
 
     internal fun extractGithubOwnerRepo(raw: String): Pair<String, String>? {
         val trimmed = raw.trim().trimEnd('/')
+        val pages = Regex("^https?://([^./]+)\\.github\\.io/([^/?#]+)(?:/.*)?$").find(trimmed)
+        if (pages != null) {
+            return pages.groupValues[1] to pages.groupValues[2]
+        }
         val jsdGh = Regex("^https?://[^/]*jsdelivr\\.net/gh/([^/]+)/([^/@]+)(?:@[^/]*)?/.*$").find(trimmed)
         if (jsdGh != null) {
             return jsdGh.groupValues[1] to jsdGh.groupValues[2]

@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.3",
-    [int]$VersionCode = 18,
-    [string]$Notes = "1. 彻底消除「解锁瞬间锁屏待办延迟残留在桌面」：新增亮屏 25ms 高频解锁态检测（仅在亮屏锁屏几秒内运行，息屏即停零耗电），指纹/人脸解锁通过瞬间抢先于桌面动画 25ms 内移除小组件，告别 ACTION_USER_PRESENT 广播的 400ms 延迟`n2. 同步验证 v1.5.2 全自动实时 OTA：打开 App 无需再复制任何链接，自动弹窗提示一键更新",
+    [string]$Version = "1.5.4",
+    [int]$VersionCode = 19,
+    [string]$Notes = "1. 正式启用 GitHub Pages 零延迟 OTA 永久源（sssjhn-998.github.io/qingji-todo/version.json）+ 多源最高版本择优：每次发布新版约 15 秒全球同步，打开 App 自动弹窗一键更新，彻底终结边缘缓存延迟`n2. 包含全部近期升级：锁屏 OriginOS 液态毛玻璃小组件 + 解锁 25ms 零残留 + 灵动岛顶层覆盖挖孔与零偏移收起 + 苹果风一体化日历滚轮时间选择器",
     [switch]$SkipBuild
 )
 
@@ -51,12 +51,13 @@ $manifest = [ordered]@{
     forceUpdate  = $false
 } | ConvertTo-Json -Depth 3
 [System.IO.File]::WriteAllText((Join-Path $tmpOta "version.json"), $manifest, [System.Text.UTF8Encoding]::new($false))
+[System.IO.File]::WriteAllText((Join-Path $tmpOta ".nojekyll"), "", [System.Text.UTF8Encoding]::new($false))
 
 Push-Location $tmpOta
 git init -b ota
 git config user.name "sssjhn-998"
 git config user.email "sssjhn-998@users.noreply.github.com"
-git add version.json $apkName
+git add version.json .nojekyll $apkName
 git commit -m "ota: publish $tag ($sha256)"
 git push -f $authRemote ota
 git tag -f $otaTag

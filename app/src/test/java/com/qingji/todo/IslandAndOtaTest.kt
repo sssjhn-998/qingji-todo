@@ -94,6 +94,9 @@ class IslandAndOtaTest {
         val repo2 = OtaUpdateManager.extractGithubOwnerRepo("https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.1/version.json")
         assertEquals("sssjhn-998" to "qingji-todo", repo2)
 
+        val repo3 = OtaUpdateManager.extractGithubOwnerRepo("https://sssjhn-998.github.io/qingji-todo/version.json")
+        assertEquals("sssjhn-998" to "qingji-todo", repo3)
+
         val latest = OtaUpdateManager.pickLatestOtaTag(
             listOf("1.5.2", "ota-v1.4.9", "ota-v1.5.2", "ota-v1.5.1", "ota-v1.10.0")
         )
