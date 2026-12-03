@@ -1,0 +1,8 @@
+{
+    "versionCode":  22,
+    "versionName":  "1.5.7",
+    "releaseNotes":  "1. 强化「划掉后台后锁屏小组件秒级保活」：将静音前台守护服务并入 :island 独立进程，为无障碍服务提供 FOREGROUND_SERVICE 级防杀保护；同时将划掉后的复活定时器升级为 setExactAndAllowWhileIdle（1.2 秒精准拉起，告别此前需等待数分钟才自动复活）\n2. 建议在 vivo 多任务界面顺手下拉锁定「轻记待办」，即可彻底免疫系统一键清理",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.7.apk",
+    "sha256":  "715e32b042e0adfc82363dce0cbbeb2f1f6818fd52a74d1e4874887a4d6a4987",
+    "forceUpdate":  false
+}
