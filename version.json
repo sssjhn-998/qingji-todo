@@ -1,0 +1,8 @@
+{
+  "versionCode": 8,
+  "versionName": "1.4.3",
+  "releaseNotes": "1. 灵动岛全面重构：自动对齐 vivo X300 挖孔中心、32dp 原生比例、120Hz 无卡顿弹簧动画与左右滑动切任务\n2. 修复 vivo 锁屏待办显示问题：升级高优静音锁屏通道并新增一键测试与通道直达\n3. OTA 升级全面接入国内高速 CDN（jsDelivr 多节点自动容灾），国内 Wi-Fi / 5G 免代理秒级直连升级",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.4.3/qingji-todo-v1.4.3.apk",
+  "sha256": "89fdd53f358e00727131e9f2f365ef462f168f59e0a6aa5081939c259a3d74ef",
+  "forceUpdate": false
+}
