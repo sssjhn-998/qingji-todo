@@ -1,0 +1,278 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/ls_expanded_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/widget_preview_bg"
+    android:orientation="vertical"
+    android:paddingStart="14dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="10dp">
+
+    <!-- 苹果风小组件顶栏：提醒事项 + 总数 + 逾期胶囊 + 右上角蓝色 + 按钮 -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="提醒事项"
+            android:textColor="@color/vivo_blue"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ls_header_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:text="3"
+            android:textColor="@color/widget_preview_text"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/ls_overdue_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/lockscreen_overdue_pill"
+            android:paddingStart="6dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="2dp"
+            android:text="1 项逾期"
+            android:textColor="@color/widget_preview_red"
+            android:textSize="10sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <ImageView
+            android:id="@+id/ls_add_btn"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:background="@drawable/widget_preview_pill"
+            android:contentDescription="快速新建待办"
+            android:padding="5dp"
+            android:src="@drawable/ic_widget_add" />
+    </LinearLayout>
+
+    <ImageView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="8dp"
+        android:background="@color/widget_preview_divider"
+        android:contentDescription="@null" />
+
+    <!-- 空态提示（仅测试推送且待办清零时展示） -->
+    <TextView
+        android:id="@+id/ls_empty_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="14dp"
+        android:paddingBottom="10dp"
+        android:text="当前所有待办已清零，点击右上角 + 快速新建"
+        android:textColor="@color/widget_preview_subtext"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <!-- 第 1 条待办 -->
+    <LinearLayout
+        android:id="@+id/ls_row_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <ImageView
+            android:id="@+id/ls_check_1"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="完成待办"
+            android:padding="5dp"
+            android:src="@drawable/ic_widget_check_off" />
+
+        <TextView
+            android:id="@+id/ls_title_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/ls_time_1"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/ls_div_2"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="34dp"
+        android:background="@color/widget_preview_divider"
+        android:contentDescription="@null" />
+
+    <!-- 第 2 条待办 -->
+    <LinearLayout
+        android:id="@+id/ls_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <ImageView
+            android:id="@+id/ls_check_2"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="完成待办"
+            android:padding="5dp"
+            android:src="@drawable/ic_widget_check_off" />
+
+        <TextView
+            android:id="@+id/ls_title_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/ls_time_2"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/ls_div_3"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="34dp"
+        android:background="@color/widget_preview_divider"
+        android:contentDescription="@null" />
+
+    <!-- 第 3 条待办 -->
+    <LinearLayout
+        android:id="@+id/ls_row_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <ImageView
+            android:id="@+id/ls_check_3"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="完成待办"
+            android:padding="5dp"
+            android:src="@drawable/ic_widget_check_off" />
+
+        <TextView
+            android:id="@+id/ls_title_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/ls_time_3"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/ls_div_4"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginStart="34dp"
+        android:background="@color/widget_preview_divider"
+        android:contentDescription="@null" />
+
+    <!-- 第 4 条待办 -->
+    <LinearLayout
+        android:id="@+id/ls_row_4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="5dp"
+        android:paddingBottom="5dp">
+
+        <ImageView
+            android:id="@+id/ls_check_4"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="完成待办"
+            android:padding="5dp"
+            android:src="@drawable/ic_widget_check_off" />
+
+        <TextView
+            android:id="@+id/ls_title_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_text"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/ls_time_4"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/ls_more_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="34dp"
+        android:paddingTop="4dp"
+        android:text="还有 2 项待办 · 点击查看全部"
+        android:textColor="@color/widget_preview_subtext"
+        android:textSize="11sp"
+        android:visibility="gone" />
+</LinearLayout>

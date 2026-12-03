@@ -5,4 +5,6 @@
     <color name="widget_preview_text">#1C1C1E</color>
     <color name="widget_preview_subtext">#8E8E93</color>
     <color name="widget_preview_divider">#E5E5EA</color>
+    <color name="widget_preview_red">#FF3B30</color>
+    <color name="widget_preview_red_bg">#1AFF3B30</color>
 </resources>

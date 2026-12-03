@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -22,9 +24,9 @@ import com.qingji.todo.ui.QuickAddActivity
 import com.qingji.todo.util.DateTimeUtil
 
 /**
- * 适配 vivo OriginOS 锁屏机制的待办清单卡片管理器：
- * - 使用独立 IMPORTANCE_HIGH 静音通道（无声无震动，但不会被 OriginOS 折叠或隐藏出锁屏）
- * - 采用 CATEGORY_REMINDER + VISIBILITY_PUBLIC + 非强制常驻，确保亮屏锁屏页直接展示待办列表
+ * 适配 vivo OriginOS 锁屏机制的「苹果风小组件卡片」管理器：
+ * - 采用 RemoteViews 自定义小组件外观（标题栏 + 数量 + 逾期胶囊 + 右上角蓝色 + 按钮 + 最多 4 条独立可勾选圆圈待办）
+ * - 使用独立 IMPORTANCE_HIGH 静音通道（无声无震动，同时确保 OriginOS 亮屏锁屏页直接完整展示，不被折叠隐藏）
  */
 object LockScreenTodoManager {
 
@@ -32,9 +34,23 @@ object LockScreenTodoManager {
     const val CHANNEL_ID = "qingji_lockscreen_todo_v2"
     private const val NOTIFICATION_ID = 9002
 
+    private data class RowSlots(
+        val rowId: Int,
+        val dividerId: Int?,
+        val checkId: Int,
+        val titleId: Int,
+        val timeId: Int
+    )
+
+    private val ROW_SLOTS = listOf(
+        RowSlots(R.id.ls_row_1, null, R.id.ls_check_1, R.id.ls_title_1, R.id.ls_time_1),
+        RowSlots(R.id.ls_row_2, R.id.ls_div_2, R.id.ls_check_2, R.id.ls_title_2, R.id.ls_time_2),
+        RowSlots(R.id.ls_row_3, R.id.ls_div_3, R.id.ls_check_3, R.id.ls_title_3, R.id.ls_time_3),
+        RowSlots(R.id.ls_row_4, R.id.ls_div_4, R.id.ls_check_4, R.id.ls_title_4, R.id.ls_time_4)
+    )
+
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        // 清理旧版低优先级通道，避免 OriginOS 沿用折叠隐藏策略
         try {
             if (nm.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
                 nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
@@ -46,10 +62,10 @@ object LockScreenTodoManager {
 
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "锁屏待办清单卡片",
+            "锁屏待办小组件卡片",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "在 vivo 锁屏界面直接展示今日未完成待办清单（静音不打扰）"
+            description = "以苹果风小组件卡片形式在 vivo 锁屏界面直接展示并逐条勾选待办（静音不打扰）"
             setSound(null, null)
             enableVibration(false)
             enableLights(false)
@@ -90,50 +106,25 @@ object LockScreenTodoManager {
                 cancel(appContext)
                 return false
             }
-            // 用户手动点击“测试锁屏显示”但当前没有待办时，仍推一条状态卡片方便验证锁屏可见性
-            return postEmptyVerificationCard(appContext)
+            return postWidgetCard(appContext, emptyList(), forceRepush = true)
         }
 
+        return postWidgetCard(appContext, pending, forceRepush = forceRepush)
+    }
+
+    private fun postWidgetCard(
+        appContext: Context,
+        pending: List<TodoItem>,
+        forceRepush: Boolean
+    ): Boolean {
         val now = System.currentTimeMillis()
         val overdueCount = pending.count { DateTimeUtil.isOverdue(it.dueAtMillis, false, now) }
-        val topItem = pending.first()
-
-        val headerTitle = if (overdueCount > 0) {
-            "今日待办 · 剩余 ${pending.size} 项（$overdueCount 项逾期）"
-        } else {
-            "今日待办 · 剩余 ${pending.size} 项"
-        }
-
-        val inboxStyle = NotificationCompat.InboxStyle()
-            .setBigContentTitle(headerTitle)
-            .setSummaryText("轻记待办 · 锁屏清单")
-
-        pending.take(5).forEach { item ->
-            val timeTag = item.dueAtMillis?.let { due ->
-                val label = DateTimeUtil.formatDueLabel(due, now)
-                if (DateTimeUtil.isOverdue(due, false, now)) " · 逾期 $label" else " · $label"
-            }.orEmpty()
-            inboxStyle.addLine("○ ${item.title}$timeTag")
-        }
-        if (pending.size > 5) {
-            inboxStyle.addLine("… 还有 ${pending.size - 5} 项待办")
-        }
 
         val openAppIntent = PendingIntent.getActivity(
             appContext,
             NOTIFICATION_ID + 1,
             Intent(appContext, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val completeTopIntent = PendingIntent.getBroadcast(
-            appContext,
-            NOTIFICATION_ID + 2,
-            Intent(appContext, NotificationActionReceiver::class.java).apply {
-                action = NotificationActionReceiver.ACTION_MARK_DONE
-                putExtra(ReminderScheduler.EXTRA_TODO_ID, topItem.id)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -147,9 +138,125 @@ object LockScreenTodoManager {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val summaryLine = "○ ${topItem.title}" + (topItem.dueAtMillis?.let {
-            " · ${DateTimeUtil.formatDueLabel(it, now)}"
-        }.orEmpty())
+        val redColor = ContextCompat.getColor(appContext, R.color.widget_preview_red)
+        val subTextColor = ContextCompat.getColor(appContext, R.color.widget_preview_subtext)
+
+        // 1. 紧凑态小组件卡片（锁屏折叠或通知较多时显示）
+        val collapsedViews = RemoteViews(appContext.packageName, R.layout.lockscreen_widget_collapsed).apply {
+            setOnClickPendingIntent(R.id.ls_collapsed_root, openAppIntent)
+            setOnClickPendingIntent(R.id.ls_collapsed_add, quickAddIntent)
+            setTextViewText(R.id.ls_collapsed_count, pending.size.toString())
+
+            val topItem = pending.firstOrNull()
+            if (topItem == null) {
+                setImageViewResource(R.id.ls_collapsed_check, R.drawable.ic_widget_check_on)
+                setTextViewText(R.id.ls_collapsed_title, "今日待办已清零，点击右侧 + 新建")
+                setTextViewText(R.id.ls_collapsed_time, "锁屏小组件已就绪")
+                setTextColor(R.id.ls_collapsed_time, subTextColor)
+                setOnClickPendingIntent(R.id.ls_collapsed_check, openAppIntent)
+            } else {
+                val overdue = DateTimeUtil.isOverdue(topItem.dueAtMillis, false, now)
+                setImageViewResource(
+                    R.id.ls_collapsed_check,
+                    if (overdue) R.drawable.ic_widget_check_overdue else R.drawable.ic_widget_check_off
+                )
+                setTextViewText(R.id.ls_collapsed_title, topItem.title)
+                val timeLabel = topItem.dueAtMillis?.let { due ->
+                    val formatted = DateTimeUtil.formatDueLabel(due, now)
+                    if (overdue) "逾期 $formatted" else formatted
+                } ?: if (pending.size > 1) "还有 ${pending.size - 1} 项" else "随时处理"
+                setTextViewText(R.id.ls_collapsed_time, timeLabel)
+                setTextColor(R.id.ls_collapsed_time, if (overdue) redColor else subTextColor)
+                setOnClickPendingIntent(
+                    R.id.ls_collapsed_check,
+                    buildCompletePendingIntent(appContext, topItem.id, requestCode = NOTIFICATION_ID + 90)
+                )
+            }
+        }
+
+        // 2. 展开态完整苹果风小组件卡片（最多 4 条，每条圆圈可独立点击勾选完成）
+        val expandedViews = RemoteViews(appContext.packageName, R.layout.lockscreen_widget_expanded).apply {
+            setOnClickPendingIntent(R.id.ls_expanded_root, openAppIntent)
+            setOnClickPendingIntent(R.id.ls_add_btn, quickAddIntent)
+            setTextViewText(R.id.ls_header_count, pending.size.toString())
+
+            if (overdueCount > 0) {
+                setViewVisibility(R.id.ls_overdue_badge, View.VISIBLE)
+                setTextViewText(R.id.ls_overdue_badge, "$overdueCount 项逾期")
+            } else {
+                setViewVisibility(R.id.ls_overdue_badge, View.GONE)
+            }
+
+            if (pending.isEmpty()) {
+                setViewVisibility(R.id.ls_empty_text, View.VISIBLE)
+                ROW_SLOTS.forEach { slot ->
+                    setViewVisibility(slot.rowId, View.GONE)
+                    slot.dividerId?.let { setViewVisibility(it, View.GONE) }
+                }
+                setViewVisibility(R.id.ls_more_footer, View.GONE)
+            } else {
+                setViewVisibility(R.id.ls_empty_text, View.GONE)
+                val visibleItems = pending.take(ROW_SLOTS.size)
+                ROW_SLOTS.forEachIndexed { idx, slot ->
+                    val item = visibleItems.getOrNull(idx)
+                    if (item == null) {
+                        setViewVisibility(slot.rowId, View.GONE)
+                        slot.dividerId?.let { setViewVisibility(it, View.GONE) }
+                    } else {
+                        setViewVisibility(slot.rowId, View.VISIBLE)
+                        slot.dividerId?.let { setViewVisibility(it, View.VISIBLE) }
+
+                        val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, false, now)
+                        setImageViewResource(
+                            slot.checkId,
+                            if (overdue) R.drawable.ic_widget_check_overdue else R.drawable.ic_widget_check_off
+                        )
+                        setTextViewText(slot.titleId, item.title)
+
+                        val dueText = item.dueAtMillis?.let { due ->
+                            val formatted = DateTimeUtil.formatDueLabel(due, now)
+                            if (overdue) "逾期 $formatted" else formatted
+                        }.orEmpty()
+                        if (dueText.isBlank()) {
+                            setViewVisibility(slot.timeId, View.GONE)
+                        } else {
+                            setViewVisibility(slot.timeId, View.VISIBLE)
+                            setTextViewText(slot.timeId, dueText)
+                            setTextColor(slot.timeId, if (overdue) redColor else subTextColor)
+                        }
+
+                        // 每条待办的圆圈独立绑定唯一 requestCode，防止 PendingIntent 互相覆盖
+                        setOnClickPendingIntent(
+                            slot.checkId,
+                            buildCompletePendingIntent(
+                                appContext,
+                                item.id,
+                                requestCode = NOTIFICATION_ID + 100 + idx
+                            )
+                        )
+                    }
+                }
+
+                if (pending.size > ROW_SLOTS.size) {
+                    setViewVisibility(R.id.ls_more_footer, View.VISIBLE)
+                    setTextViewText(
+                        R.id.ls_more_footer,
+                        "还有 ${pending.size - ROW_SLOTS.size} 项待办 · 点击查看全部"
+                    )
+                } else {
+                    setViewVisibility(R.id.ls_more_footer, View.GONE)
+                }
+            }
+        }
+
+        val fallbackTitle = if (pending.isEmpty()) {
+            "提醒事项 · 当前已清零"
+        } else if (overdueCount > 0) {
+            "提醒事项 ${pending.size} · $overdueCount 项逾期"
+        } else {
+            "提醒事项 · 剩余 ${pending.size} 项"
+        }
+        val fallbackText = pending.firstOrNull()?.title ?: "点击右上角 + 快速新建待办"
 
         if (forceRepush) {
             cancel(appContext)
@@ -157,21 +264,20 @@ object LockScreenTodoManager {
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_todo)
-            .setContentTitle(headerTitle)
-            .setContentText(summaryLine)
-            .setStyle(inboxStyle)
+            .setContentTitle(fallbackTitle)
+            .setContentText(fallbackText)
+            .setCustomContentView(collapsedViews)
+            .setCustomBigContentView(expandedViews)
             .setOngoing(false)
             .setAutoCancel(false)
             .setOnlyAlertOnce(!forceRepush)
             .setSilent(true)
             .setWhen(now)
-            .setShowWhen(true)
+            .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(openAppIntent)
-            .addAction(0, "完成首条", completeTopIntent)
-            .addAction(0, "快速新建", quickAddIntent)
             .build()
 
         return try {
@@ -182,34 +288,20 @@ object LockScreenTodoManager {
         }
     }
 
-    private fun postEmptyVerificationCard(context: Context): Boolean {
-        val openAppIntent = PendingIntent.getActivity(
+    private fun buildCompletePendingIntent(
+        context: Context,
+        todoId: Long,
+        requestCode: Int
+    ): PendingIntent {
+        return PendingIntent.getBroadcast(
             context,
-            NOTIFICATION_ID + 1,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            requestCode,
+            Intent(context, NotificationActionReceiver::class.java).apply {
+                action = NotificationActionReceiver.ACTION_MARK_DONE
+                putExtra(ReminderScheduler.EXTRA_TODO_ID, todoId)
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_todo)
-            .setContentTitle("轻记待办 · 锁屏清单已就绪")
-            .setContentText("当前所有待办已清零，新建待办后将自动同步显示在锁屏界面")
-            .setOngoing(false)
-            .setAutoCancel(false)
-            .setSilent(true)
-            .setWhen(System.currentTimeMillis())
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setContentIntent(openAppIntent)
-            .build()
-        return try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-            true
-        } catch (_: SecurityException) {
-            false
-        }
     }
 
     fun cancel(context: Context) {

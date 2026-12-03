@@ -249,11 +249,10 @@ fun DynamicIslandAndLockScreenPreview() {
                         tasks = previewTasks,
                         currentIndex = 1,
                         expanded = false,
+                        slideDirection = 1,
                         cutoutHoleWidthDp = 26.dp,
                         cutoutHoleHeightDp = 22.dp,
                         cutoutClearanceTopDp = 34.dp,
-                        onToggleExpand = {},
-                        onSelectIndex = {},
                         onComplete = {},
                         onSnooze = {},
                         onDismiss = {}
@@ -283,11 +282,10 @@ fun DynamicIslandAndLockScreenPreview() {
                         tasks = previewTasks,
                         currentIndex = 0,
                         expanded = true,
+                        slideDirection = 1,
                         cutoutHoleWidthDp = 26.dp,
                         cutoutHoleHeightDp = 22.dp,
                         cutoutClearanceTopDp = 34.dp,
-                        onToggleExpand = {},
-                        onSelectIndex = {},
                         onComplete = {},
                         onSnooze = {},
                         onDismiss = {}
@@ -311,45 +309,93 @@ fun DynamicIslandAndLockScreenPreview() {
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                // 苹果风锁屏小组件卡片（对应 RemoteViews lockscreen_widget_expanded.xml）
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = Color(0xCC1C1C1E),
-                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.16f)),
+                    color = Color(0xEE1C1C1E),
+                    border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.14f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("提醒事项", color = AppleBlueDark, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("3", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0x28FF453A)
+                            ) {
+                                Text(
+                                    text = "1 项逾期",
+                                    color = Color(0xFFFF453A),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(AppleBlueDark),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        HorizontalDivider(thickness = 0.6.dp, color = Color(0xFF2C2C2E))
+
+                        listOf(
+                            Triple("提交本周项目进度汇报 PPT", "逾期 19:28", true),
+                            Triple("晚上 8 点服维生素", "今天 20:00", false),
+                            Triple("买牛奶与全麦吐司", "明天 09:00", false)
+                        ).forEachIndexed { idx, (title, time, overdue) ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(AppleBlueDark),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Rounded.NotificationsActive, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                }
-                                Spacer(modifier = Modifier.width(7.dp))
-                                Text("轻记待办 · 锁屏同步", color = Color(0xFFAEAEB2), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            1.8.dp,
+                                            if (overdue) Color(0xFFFF453A) else Color(0xFF8E8E93),
+                                            CircleShape
+                                        )
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = title,
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = time,
+                                    color = if (overdue) Color(0xFFFF453A) else Color(0xFF8E8E93),
+                                    fontSize = 11.sp
+                                )
                             }
-                            Text("刚刚", color = Color(0xFF8E8E93), fontSize = 11.sp)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("待办 3 项 · 1 项已逾期", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text("○ 提交本周项目进度汇报 PPT · 逾期 19:28", color = Color(0xFFFF6961), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("○ 晚上 8 点服维生素 · 明天 20:00", color = Color(0xFFE5E5EA), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("○ 买牛奶与全麦吐司 · 明天 09:00", color = Color(0xFFE5E5EA), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(modifier = Modifier.height(10.dp))
-                        HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.12f))
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                            Text("完成首条", color = AppleBlueDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            Text("快速新建", color = AppleBlueDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (idx < 2) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 28.dp),
+                                    thickness = 0.5.dp,
+                                    color = Color(0xFF2C2C2E)
+                                )
+                            }
                         }
                     }
                 }

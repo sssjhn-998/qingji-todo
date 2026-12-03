@@ -50,10 +50,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.hypot
 
-/**
- * 挖孔几何测量结果（纯数学可单测）
- */
 data class CutoutPlacement(
     val windowTopY: Int,
     val holeWidthDp: Int,
@@ -62,11 +61,6 @@ data class CutoutPlacement(
 )
 
 object CutoutGeometryCalculator {
-    /**
-     * 根据系统摄像头物理边界（优先 cutoutPath 紧致外接框，其次 boundingRectTop 底部估算）计算灵动岛精确坐标：
-     * - 紧凑态胶囊垂直中心与摄像头物理圆心严格对齐
-     * - 展开态顶部纯黑避让高度保证内容完全位于摄像头物理底边之下
-     */
     fun calculate(
         lensTopPx: Float,
         lensBottomPx: Float,
@@ -97,10 +91,58 @@ object CutoutGeometryCalculator {
 }
 
 /**
- * 120Hz 原生挖孔贴合版灵动岛悬浮服务（v1.4.4）：
- * - 使用 Android 12+ DisplayCutout.cutoutPath 精准获取前置镜头紧致物理边界
- * - 展开时启用 FLAG_WATCH_OUTSIDE_TOUCH，点击屏幕外部自动平滑收起为紧凑胶囊
- * - 修复多次展开/收起状态同步与窗口触控区尺寸问题，保证随时可点开、随时可收起
+ * 原生手势分类器（纯函数，可 100% 单元测试验证）：
+ * 杜绝点击展开失灵与左右滑动误判
+ */
+enum class IslandGestureResult {
+    NONE,
+    TAP_TOGGLE,
+    SWIPE_NEXT,
+    SWIPE_PREV,
+    SWIPE_UP,
+    SWIPE_DOWN,
+    SWIPE_DISMISS
+}
+
+object IslandGestureClassifier {
+    fun classify(
+        dxPx: Float,
+        dyPx: Float,
+        density: Float,
+        taskCount: Int
+    ): IslandGestureResult {
+        val tapSlop = 14f * density
+        val horizThreshold = 26f * density
+        val vertThreshold = 24f * density
+        val dismissHorizThreshold = 78f * density
+
+        val dist = hypot(dxPx.toDouble(), dyPx.toDouble()).toFloat()
+        if (dist <= tapSlop) return IslandGestureResult.TAP_TOGGLE
+
+        val absX = abs(dxPx)
+        val absY = abs(dyPx)
+        return when {
+            absX > absY && absX >= horizThreshold -> {
+                if (taskCount > 1) {
+                    if (dxPx < 0f) IslandGestureResult.SWIPE_NEXT else IslandGestureResult.SWIPE_PREV
+                } else if (absX >= dismissHorizThreshold) {
+                    IslandGestureResult.SWIPE_DISMISS
+                } else {
+                    IslandGestureResult.NONE
+                }
+            }
+            dyPx <= -vertThreshold && absY >= absX -> IslandGestureResult.SWIPE_UP
+            dyPx >= vertThreshold && absY >= absX -> IslandGestureResult.SWIPE_DOWN
+            else -> IslandGestureResult.NONE
+        }
+    }
+}
+
+/**
+ * 120Hz 原生手势驱动灵动岛悬浮服务（v1.4.5）：
+ * - 手势全部在原生 FrameLayout.dispatchTouchEvent 中基于 rawX/rawY 判定：
+ *   彻底解决 Compose pointerInput 在 WindowManager 缩放后“只能打开缩小两次”的失灵问题
+ * - 窗口 flags 保持恒定（不反复切换 FLAG_WATCH_OUTSIDE_TOUCH），x 坐标恒为 0，外壳 100% 不偏移
  */
 class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -119,10 +161,13 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
 
     private var taskCards by mutableStateOf<List<IslandTaskCard>>(emptyList())
     private var currentIndex by mutableIntStateOf(0)
+    private var slideDirection by mutableIntStateOf(1)
     private var primaryDueMillis by mutableLongStateOf(0L)
     private var isPreAlertMode by mutableStateOf(false)
     private var isExpanded by mutableStateOf(false)
-    private var placement by mutableStateOf(CutoutPlacement(windowTopY = 24, holeWidthDp = 26, holeHeightDp = 24, expandedTopClearanceDp = 34))
+    private var placement by mutableStateOf(
+        CutoutPlacement(windowTopY = 24, holeWidthDp = 26, holeHeightDp = 24, expandedTopClearanceDp = 34)
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -200,9 +245,16 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                     listOf(
                         IslandTaskCard(
                             id = -2L,
-                            title = "左右滑动可原地切换待办",
-                            note = "点击胶囊可随时展开或收起，上滑关闭",
+                            title = "左右滑动原地切换待办（外壳不动）",
+                            note = "点击可无限次展开/收起，上滑关闭",
                             dueLabel = "今天 20:00",
+                            isOverdue = false
+                        ),
+                        IslandTaskCard(
+                            id = -3L,
+                            title = "锁屏已升级为苹果小组件卡片",
+                            note = "亮屏可直接点击任意条目圆圈勾选",
+                            dueLabel = "明天 09:00",
                             isOverdue = false
                         )
                     )
@@ -225,11 +277,11 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                 val metrics = windowManager?.currentWindowMetrics
                 val cutout = metrics?.windowInsets?.displayCutout
                 if (cutout != null) {
-                    // 优先使用 Android 12+ cutoutPath 获取前置镜头物理圆孔的紧致边界（不再从 y=0 误算中心）
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         val path = cutout.cutoutPath
                         if (path != null && !path.isEmpty) {
                             val bounds = RectF()
+                            @Suppress("DEPRECATION")
                             path.computeBounds(bounds, true)
                             if (bounds.height() > 0f && bounds.width() > 0f) {
                                 return CutoutGeometryCalculator.calculate(
@@ -243,7 +295,6 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                         }
                     }
 
-                    // 兜底：若系统未返回 cutoutPath，挖孔通常位于 boundingRectTop 的偏底部（直径约 22dp）
                     val rect = cutout.boundingRectTop
                     if (rect.height() > 0) {
                         val estDiameterPx = (22f * density).coerceAtMost(rect.height().toFloat())
@@ -311,24 +362,20 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
     private fun computeWindowSize(expanded: Boolean): Pair<Int, Int> {
         val density = resources.displayMetrics.density
         return if (expanded) {
-            val h = ((placement.expandedTopClearanceDp + 188) * density).toInt()
+            val h = ((placement.expandedTopClearanceDp + 178) * density).toInt()
             WindowManager.LayoutParams.MATCH_PARENT to h
         } else {
-            val compactW = ((maxOf(placement.holeWidthDp + 162, 204) + 24) * density).toInt()
-            val compactH = ((maxOf(placement.holeHeightDp + 6, 32) + 20) * density).toInt()
+            val compactW = ((maxOf(placement.holeWidthDp + 162, 204) + 28) * density).toInt()
+            val compactH = ((maxOf(placement.holeHeightDp + 6, 32) + 22) * density).toInt()
             compactW to compactH
         }
     }
 
-    private fun computeWindowFlags(expanded: Boolean): Int {
-        val base = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+    private fun constantWindowFlags(): Int {
+        return WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        return if (expanded) {
-            base or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-        } else {
-            base
-        }
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
     }
 
     private fun showOrUpdateOverlay(initiallyExpanded: Boolean) {
@@ -337,6 +384,7 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
 
         if (rootContainer != null) {
             windowParams?.let { params ->
+                params.x = 0
                 params.y = measured.windowTopY
                 try {
                     windowManager?.updateViewLayout(rootContainer, params)
@@ -392,17 +440,10 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                         tasks = taskCards,
                         currentIndex = currentIndex,
                         expanded = isExpanded,
+                        slideDirection = slideDirection,
                         cutoutHoleWidthDp = placement.holeWidthDp.dp,
                         cutoutHoleHeightDp = placement.holeHeightDp.dp,
                         cutoutClearanceTopDp = placement.expandedTopClearanceDp.dp,
-                        onToggleExpand = {
-                            setExpandedSmooth(!isExpanded)
-                            scheduleAutoCollapse()
-                        },
-                        onSelectIndex = { newIdx ->
-                            currentIndex = newIdx
-                            scheduleAutoCollapse()
-                        },
                         onComplete = { card ->
                             if (card.id > 0L) {
                                 serviceScope.launch(Dispatchers.IO) {
@@ -425,13 +466,101 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
             }
         }
 
-        // 外层容器监听点击屏幕外部（ACTION_OUTSIDE）自动收起展开态灵动岛
+        val density = resources.displayMetrics.density
+
+        // 原生 Android 级别手势分发器：不依赖 Compose pointerInput，彻底解决多次缩放后失灵
         val container = object : FrameLayout(this) {
+            private var downRawX = 0f
+            private var downRawY = 0f
+            private var downLocalX = 0f
+            private var downLocalY = 0f
+            private var tracking = false
+            private var interceptedSwipe = false
+
             override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-                if (ev?.action == MotionEvent.ACTION_OUTSIDE && isExpanded) {
-                    setExpandedSmooth(false)
-                    scheduleAutoCollapse()
+                if (ev == null) return false
+
+                if (ev.action == MotionEvent.ACTION_OUTSIDE) {
+                    if (isExpanded) {
+                        setExpandedSmooth(false)
+                        scheduleAutoCollapse()
+                    }
                     return false
+                }
+
+                when (ev.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = ev.rawX
+                        downRawY = ev.rawY
+                        downLocalX = ev.x
+                        downLocalY = ev.y
+                        tracking = true
+                        interceptedSwipe = false
+                        // 紧凑态不向子 View 传事件，直接由原生容器处理展开/滑动
+                        if (!isExpanded) return true
+                        // 展开态同时通知子 View（保证按钮按下态生效），并强制返回 true 确保空白/文字区也一定能收到 MOVE 与 UP
+                        super.dispatchTouchEvent(ev)
+                        return true
+                    }
+
+                    MotionEvent.ACTION_MOVE -> {
+                        if (!tracking) return super.dispatchTouchEvent(ev)
+                        val dx = ev.rawX - downRawX
+                        val dy = ev.rawY - downRawY
+                        if (!isExpanded) return true
+                        // 展开态一旦明确开始滑动，取消子按钮按下态防止误点「已完成」
+                        if (!interceptedSwipe && hypot(dx.toDouble(), dy.toDouble()) > 16f * density) {
+                            interceptedSwipe = true
+                            val cancelEv = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                            super.dispatchTouchEvent(cancelEv)
+                            cancelEv.recycle()
+                            return true
+                        }
+                        return if (interceptedSwipe) true else super.dispatchTouchEvent(ev)
+                    }
+
+                    MotionEvent.ACTION_UP -> {
+                        if (!tracking) return super.dispatchTouchEvent(ev)
+                        tracking = false
+                        val dx = ev.rawX - downRawX
+                        val dy = ev.rawY - downRawY
+                        val gesture = IslandGestureClassifier.classify(dx, dy, density, taskCards.size)
+
+                        if (!isExpanded) {
+                            handleGesture(gesture)
+                            return true
+                        }
+
+                        if (interceptedSwipe) {
+                            handleGesture(gesture)
+                            return true
+                        }
+
+                        // 展开态点击：精确判断是否落在按钮区（右上角 × 按钮 / 底部操作按钮行）
+                        val cardHalfW = 176f * density
+                        val cardRightX = (width / 2f) + cardHalfW
+                        val hitCloseArea = downLocalX in (cardRightX - 54f * density)..(cardRightX + 4f * density) &&
+                            downLocalY in (placement.expandedTopClearanceDp - 4f) * density..(placement.expandedTopClearanceDp + 44f) * density
+                        val hitBottomButtons = downLocalY > (placement.expandedTopClearanceDp + 94f) * density
+
+                        return if (gesture == IslandGestureResult.TAP_TOGGLE && !hitCloseArea && !hitBottomButtons) {
+                            // 点击展开卡片正文/空白处 -> 直接丝滑收起
+                            val cancelEv = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                            super.dispatchTouchEvent(cancelEv)
+                            cancelEv.recycle()
+                            handleGesture(IslandGestureResult.TAP_TOGGLE)
+                            true
+                        } else {
+                            // 点击「已完成」「15分钟后」「×」交由 Compose 按钮正常响应
+                            super.dispatchTouchEvent(ev)
+                        }
+                    }
+
+                    MotionEvent.ACTION_CANCEL -> {
+                        tracking = false
+                        interceptedSwipe = false
+                        return if (!isExpanded) true else super.dispatchTouchEvent(ev)
+                    }
                 }
                 return super.dispatchTouchEvent(ev)
             }
@@ -451,10 +580,11 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
             initW,
             initH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            computeWindowFlags(initiallyExpanded),
+            constantWindowFlags(),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = 0
             y = measured.windowTopY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
@@ -478,6 +608,47 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         }
     }
 
+    private fun handleGesture(gesture: IslandGestureResult) {
+        when (gesture) {
+            IslandGestureResult.TAP_TOGGLE -> {
+                setExpandedSmooth(!isExpanded)
+                scheduleAutoCollapse()
+            }
+            IslandGestureResult.SWIPE_NEXT -> {
+                if (taskCards.size > 1) {
+                    slideDirection = 1
+                    currentIndex = (currentIndex + 1) % taskCards.size
+                    scheduleAutoCollapse()
+                }
+            }
+            IslandGestureResult.SWIPE_PREV -> {
+                if (taskCards.size > 1) {
+                    slideDirection = -1
+                    currentIndex = (currentIndex - 1 + taskCards.size) % taskCards.size
+                    scheduleAutoCollapse()
+                }
+            }
+            IslandGestureResult.SWIPE_UP -> {
+                if (isExpanded) {
+                    setExpandedSmooth(false)
+                    scheduleAutoCollapse()
+                } else {
+                    dismissAndStop()
+                }
+            }
+            IslandGestureResult.SWIPE_DOWN -> {
+                if (!isExpanded) {
+                    setExpandedSmooth(true)
+                    scheduleAutoCollapse()
+                }
+            }
+            IslandGestureResult.SWIPE_DISMISS -> {
+                dismissAndStop()
+            }
+            IslandGestureResult.NONE -> Unit
+        }
+    }
+
     private fun setExpandedSmooth(expand: Boolean) {
         shrinkWindowJob?.cancel()
         val view = rootContainer ?: return
@@ -485,11 +656,12 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
 
         if (expand) {
             val (w, h) = computeWindowSize(true)
+            params.x = 0
             params.width = w
             params.height = h
-            params.flags = computeWindowFlags(true)
             try {
                 windowManager?.updateViewLayout(view, params)
+                view.requestLayout()
             } catch (_: Exception) {
             }
             isExpanded = true
@@ -501,11 +673,12 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                 val v = rootContainer ?: return@launch
                 val p = windowParams ?: return@launch
                 val (w, h) = computeWindowSize(false)
+                p.x = 0
                 p.width = w
                 p.height = h
-                p.flags = computeWindowFlags(false)
                 try {
                     windowManager?.updateViewLayout(v, p)
+                    v.requestLayout()
                 } catch (_: Exception) {
                 }
             }
@@ -528,11 +701,11 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         if (isPreAlertMode && !isExpanded) return
         autoDismissJob = serviceScope.launch {
             if (isExpanded) {
-                delay(12_000L)
+                delay(15_000L)
                 setExpandedSmooth(false)
             }
             if (!isPreAlertMode) {
-                delay(40_000L)
+                delay(45_000L)
                 dismissAndStop()
             }
         }

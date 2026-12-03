@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.4.4",
-    [int]$VersionCode = 9,
-    [string]$Notes = "1. 彻底修复灵动岛摄像头避让：改用 Android DisplayCutout.cutoutPath 物理圆孔边界，紧凑态左右避让镜头、展开态顶部预留纯黑镜头区`n2. 彻底修复「缩小一次后点不开」：重写统一手势引擎（awaitEachGesture + rememberUpdatedState）并扩大紧凑态隐形触控区至 46dp`n3. 彻底修复「左右滑动位置偏移」：外壳锁死挖孔中心且在 finally 中强制归零，仅内部任务内容丝滑翻页；新增点击屏幕外部自动收起",
+    [string]$Version = "1.4.5",
+    [int]$VersionCode = 10,
+    [string]$Notes = "1. 彻底解决灵动岛「左右滑动外壳位移」：移除外壳一切位移/拖拽修饰，黑壳 100% 锁死前置摄像头中心，仅内部任务卡片丝滑翻页`n2. 彻底解决「只能开合两次后失灵」：重写 Android 原生 FrameLayout.dispatchTouchEvent 手势分发器并固定 WindowManager 窗口标志，任意次数点击展开/收起与左右切页始终灵敏`n3. 全新苹果风「锁屏小组件卡片」：自定义 RemoteViews 卡片样式（蓝字「提醒事项」+ 总数 + 逾期胶囊 + 右上角蓝色 + 快记），支持在锁屏直接逐条点圆圈勾选最多 4 项待办",
     [switch]$SkipBuild
 )
 

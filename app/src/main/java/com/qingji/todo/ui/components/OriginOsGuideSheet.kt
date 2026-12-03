@@ -362,9 +362,9 @@ fun OriginOsGuideContent(
                     SettingsIconBadge(Icons.Rounded.LockClock, Color(0xFF007AFF))
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("锁屏待办清单显示", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("锁屏待办小组件卡片", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "采用 vivo 锁屏高优静音通道，亮屏直接查看并完成首条",
+                            "以苹果风小组件形式展示在锁屏，支持逐条点圆圈完成与右上角 + 快记",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

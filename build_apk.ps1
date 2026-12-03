@@ -8,8 +8,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;D:\android-dev\
 Set-Location $PSScriptRoot
 & 'D:\android-dev\gradle-8.9\bin\gradle.bat' assembleRelease --no-daemon
 
-$versionName = '1.4.4'
-$versionCode = 9
+$versionName = '1.4.5'
+$versionCode = 10
 $apkName = "轻记待办-v$versionName.apk"
 Copy-Item 'app\build\outputs\apk\release\app-release.apk' $apkName -Force
 
