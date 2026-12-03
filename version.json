@@ -1,0 +1,8 @@
+{
+    "versionCode":  20,
+    "versionName":  "1.5.5",
+    "releaseNotes":  "1. 彻底消灭「解锁后锁屏待办仍延迟出现在桌面」：升级三联 0ms 瞬时隐藏引擎——① 指纹/人脸验证通过瞬间（isDeviceLocked=false）抢先解锁动画 300ms 移除；② 监听窗口包名切换事件（仅判断包名、绝不读屏），离开系统锁屏瞬间 0ms 隐藏；③ 16ms 高频锁屏态监测\n2. 彻底解决「后台划掉关闭 App 后锁屏小组件立刻失效」：将无障碍守护服务隔离至独立轻量进程 :island，并启用 Room 多进程同步（enableMultiInstanceInvalidation），划掉主界面不再误杀锁屏与灵动岛守护进程",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.5/qingji-todo-v1.5.5.apk",
+    "sha256":  "20fe0fbf93352992bbd29f9014b22e79515639db8e857868fc362a7f10c8f1a5",
+    "forceUpdate":  false
+}
