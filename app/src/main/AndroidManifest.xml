@@ -83,11 +83,12 @@
                 android:resource="@xml/island_accessibility_config" />
         </service>
 
-        <!-- 锁屏小组件亮屏监听守护服务（划掉后台不随任务销毁） -->
+        <!-- 锁屏小组件亮屏监听守护服务（与无障碍同驻 :island 独立进程，提升存活优先级且划掉主任务不销毁） -->
         <service
             android:name=".lockscreen.LockScreenWakeService"
             android:exported="false"
             android:stopWithTask="false"
+            android:process=":island"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

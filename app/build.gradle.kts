@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingji.todo"
         minSdk = 29
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.5.6"
+        versionCode = 22
+        versionName = "1.5.7"
 
         vectorDrawables {
             useSupportLibrary = true

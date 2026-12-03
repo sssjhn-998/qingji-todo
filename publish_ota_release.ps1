@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.6",
-    [int]$VersionCode = 21,
-    [string]$Notes = "1. OTA 下载速度暴涨 10 倍：实测 jsDelivr 限速约 100KB/s（耗时 38 秒），现将默认安装包下载主源切换至 GitHub Pages 直链（实测 ~1MB/s，3.7MB 仅需约 4 秒），并保留 jsDelivr 容灾自动切换`n2. 优化检查更新耗时：优先直连 GitHub Pages，不再同步阻塞等待 data.jsdelivr.com，约 1 秒极速出结果",
+    [string]$Version = "1.5.7",
+    [int]$VersionCode = 22,
+    [string]$Notes = "1. 强化「划掉后台后锁屏小组件秒级保活」：将静音前台守护服务并入 :island 独立进程，为无障碍服务提供 FOREGROUND_SERVICE 级防杀保护；同时将划掉后的复活定时器升级为 setExactAndAllowWhileIdle（1.2 秒精准拉起，告别此前需等待数分钟才自动复活）`n2. 建议在 vivo 多任务界面顺手下拉锁定「轻记待办」，即可彻底免疫系统一键清理",
     [switch]$SkipBuild
 )
 

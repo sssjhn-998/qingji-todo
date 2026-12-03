@@ -67,8 +67,8 @@ class LockScreenWakeService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        // 用户从最近任务划掉 App 时，如未启用无障碍系统级托管，自动安排 1.2 秒后复活守护并补刷锁屏卡片
-        if (AppPreferences.isLockScreenTodoEnabled(this) && !IslandAccessibilityService.isEnabled(this)) {
+        // 用户在最近任务划掉主 App 时，立即通过精准闹钟 1.2 秒拉起复活并唤醒 :island 进程与无障碍绑定
+        if (AppPreferences.isLockScreenTodoEnabled(this)) {
             scheduleRevive(this)
         }
     }
@@ -135,12 +135,10 @@ class LockScreenWakeService : Service() {
 
         fun syncState(context: Context) {
             val appContext = context.applicationContext
-            // 如果独立进程无障碍顶层服务已启用，则直接由 :island 系统级托管锁屏监听，无需额外常驻服务
-            val handledByAccessibility = IslandAccessibilityService.isEnabled(appContext)
-            if (AppPreferences.isLockScreenTodoEnabled(appContext) &&
-                Settings.canDrawOverlays(appContext) &&
-                !handledByAccessibility
-            ) {
+            // 始终在 :island 进程保持前台守护，为独立进程提供 FOREGROUND_SERVICE 防杀保护，避免 OriginOS 划掉主界面时连带强杀无障碍服务
+            val canKeepAlive = AppPreferences.isLockScreenTodoEnabled(appContext) &&
+                (Settings.canDrawOverlays(appContext) || IslandAccessibilityService.isEnabled(appContext))
+            if (canKeepAlive) {
                 try {
                     ContextCompat.startForegroundService(
                         appContext,
@@ -166,7 +164,16 @@ class LockScreenWakeService : Service() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val triggerAt = SystemClock.elapsedRealtime() + 1_200L
-                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+                val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    am.canScheduleExactAlarms()
+                } else {
+                    true
+                }
+                if (canExact) {
+                    am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+                } else {
+                    am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+                }
             } catch (_: Exception) {
             }
         }
