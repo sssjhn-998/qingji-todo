@@ -1,0 +1,8 @@
+{
+    "versionCode":  18,
+    "versionName":  "1.5.3",
+    "releaseNotes":  "1. 彻底消除「解锁瞬间锁屏待办延迟残留在桌面」：新增亮屏 25ms 高频解锁态检测（仅在亮屏锁屏几秒内运行，息屏即停零耗电），指纹/人脸解锁通过瞬间抢先于桌面动画 25ms 内移除小组件，告别 ACTION_USER_PRESENT 广播的 400ms 延迟\n2. 同步验证 v1.5.2 全自动实时 OTA：打开 App 无需再复制任何链接，自动弹窗提示一键更新",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.3/qingji-todo-v1.5.3.apk",
+    "sha256":  "47e52bbe863e09a5db5539cb59e92a206f8c908daadf807d5ca306fe59443413",
+    "forceUpdate":  false
+}
