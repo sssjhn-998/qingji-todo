@@ -1,0 +1,8 @@
+{
+    "versionCode":  23,
+    "versionName":  "1.5.8",
+    "releaseNotes":  "1. 新增「不在最近任务中显示（防误划清理）」开关（默认开启）：使用 Android 官方 AppTask.setExcludeFromRecents，退回桌面后自动隐藏多任务卡片，避免日常一键清理或划后台时误杀轻记待办导致锁屏小组件与灵动岛掉线；随时可在设置页自由开关",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.8.apk",
+    "sha256":  "ebff4e343c48929e01e62ea878fe0912e13a407359623ea230c51e5c7beb3721",
+    "forceUpdate":  false
+}
