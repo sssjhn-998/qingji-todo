@@ -1,6 +1,7 @@
 package com.qingji.todo.vivo
 
 import android.Manifest
+import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
@@ -50,6 +51,7 @@ data class OriginOsHealthStatus(
     val islandTopOffsetDp: Int = 0,
     val lockScreenTodoEnabled: Boolean = true,
     val lockScreenChannelReady: Boolean = true,
+    val excludeFromRecents: Boolean = true,
     val widgetOpacityPercent: Int = 100,
     val widgetPinnedCount: Int = 0
 ) {
@@ -133,6 +135,7 @@ object OriginOsHelper {
             islandTopOffsetDp = AppPreferences.getIslandTopOffsetDp(context),
             lockScreenTodoEnabled = AppPreferences.isLockScreenTodoEnabled(context),
             lockScreenChannelReady = LockScreenTodoManager.isChannelReady(context),
+            excludeFromRecents = AppPreferences.isExcludeFromRecents(context),
             widgetOpacityPercent = AppPreferences.getWidgetOpacityPercent(context),
             widgetPinnedCount = widgetCount
         )
@@ -301,6 +304,16 @@ object OriginOsHelper {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         startSafely(context, intent)
+    }
+
+    fun applyExcludeFromRecents(context: Context, exclude: Boolean) {
+        try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            am.appTasks?.forEach { task ->
+                task.setExcludeFromRecents(exclude)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     fun requestPinTodoWidget(context: Context): Boolean {

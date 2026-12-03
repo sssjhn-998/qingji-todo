@@ -11,6 +11,7 @@ object AppPreferences {
     private const val KEY_DYNAMIC_ISLAND_PRE_ALERT = "dynamic_island_pre_alert"
     private const val KEY_ISLAND_TOP_OFFSET_DP = "island_top_offset_dp"
     private const val KEY_LOCK_SCREEN_TODO_ENABLED = "lock_screen_todo_enabled"
+    private const val KEY_EXCLUDE_FROM_RECENTS = "exclude_from_recents"
     private const val KEY_WIDGET_OPACITY_PERCENT = "widget_opacity_percent"
     private const val KEY_WIDGET_CATEGORY_FILTER = "widget_category_filter"
     private const val KEY_VIVO_BG_CONFIRMED = "vivo_bg_confirmed"
@@ -49,6 +50,14 @@ object AppPreferences {
 
     fun setLockScreenTodoEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_LOCK_SCREEN_TODO_ENABLED, enabled).apply()
+    }
+
+    /** 隐藏最近任务卡片，防止日常清理后台时误划掉轻记待办导致锁屏小组件掉线 */
+    fun isExcludeFromRecents(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_EXCLUDE_FROM_RECENTS, true)
+
+    fun setExcludeFromRecents(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EXCLUDE_FROM_RECENTS, enabled).apply()
     }
 
     /** 100 = 纯净不透明, 85 = 轻透, 70 = 通透毛玻璃感 */

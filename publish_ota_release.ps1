@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.7",
-    [int]$VersionCode = 22,
-    [string]$Notes = "1. 强化「划掉后台后锁屏小组件秒级保活」：将静音前台守护服务并入 :island 独立进程，为无障碍服务提供 FOREGROUND_SERVICE 级防杀保护；同时将划掉后的复活定时器升级为 setExactAndAllowWhileIdle（1.2 秒精准拉起，告别此前需等待数分钟才自动复活）`n2. 建议在 vivo 多任务界面顺手下拉锁定「轻记待办」，即可彻底免疫系统一键清理",
+    [string]$Version = "1.5.8",
+    [int]$VersionCode = 23,
+    [string]$Notes = "1. 新增「不在最近任务中显示（防误划清理）」开关（默认开启）：使用 Android 官方 AppTask.setExcludeFromRecents，退回桌面后自动隐藏多任务卡片，避免日常一键清理或划后台时误杀轻记待办导致锁屏小组件与灵动岛掉线；随时可在设置页自由开关",
     [switch]$SkipBuild
 )
 

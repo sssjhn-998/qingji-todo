@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         healthStatus = OriginOsHelper.inspectStatus(this)
+        OriginOsHelper.applyExcludeFromRecents(this, AppPreferences.isExcludeFromRecents(this))
         otaFeedUrl = AppPreferences.getOtaFeedUrl(this)
         otaAutoPushEnabled = AppPreferences.isOtaAutoPushEnabled(this)
 
@@ -159,6 +160,10 @@ class MainActivity : ComponentActivity() {
                 DisposableEffect(lifecycleOwner) {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
+                            OriginOsHelper.applyExcludeFromRecents(
+                                this@MainActivity,
+                                AppPreferences.isExcludeFromRecents(this@MainActivity)
+                            )
                             verifyPendingSettingIfAny()
                             LockScreenWakeService.syncState(this@MainActivity)
                             lifecycleScope.launch {
@@ -171,6 +176,10 @@ class MainActivity : ComponentActivity() {
                                 checkForOtaUpdate(otaFeedUrl, silent = true)
                             }
                         } else if (event == Lifecycle.Event.ON_STOP) {
+                            OriginOsHelper.applyExcludeFromRecents(
+                                this@MainActivity,
+                                AppPreferences.isExcludeFromRecents(this@MainActivity)
+                            )
                             // 退后台或即将锁屏时静默刷新一次锁屏待办清单，确保亮屏立即可见
                             lifecycleScope.launch {
                                 val repo = (application as TodoApplication).repository
@@ -258,6 +267,16 @@ class MainActivity : ComponentActivity() {
                                 LockScreenTodoManager.cancel(this@MainActivity)
                             }
                         }
+                    },
+                    onToggleExcludeFromRecents = { enabled ->
+                        AppPreferences.setExcludeFromRecents(this, enabled)
+                        OriginOsHelper.applyExcludeFromRecents(this, enabled)
+                        healthStatus = OriginOsHelper.inspectStatus(this)
+                        Toast.makeText(
+                            this,
+                            if (enabled) "✓ 已开启后台防误划，退回桌面后不再出现在最近任务列表" else "已关闭后台隐藏，最近任务将正常显示轻记待办",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     },
                     onTestLockScreenTodo = {
                         LockScreenWakeService.syncState(this)

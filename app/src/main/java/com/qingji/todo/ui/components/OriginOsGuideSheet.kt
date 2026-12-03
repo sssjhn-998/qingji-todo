@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,6 +93,7 @@ fun OriginOsGuideSheet(
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
     onAdjustIslandTopOffset: (Int) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
+    onToggleExcludeFromRecents: (Boolean) -> Unit = {},
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -123,6 +125,7 @@ fun OriginOsGuideSheet(
             onToggleDynamicIslandPreAlert = onToggleDynamicIslandPreAlert,
             onAdjustIslandTopOffset = onAdjustIslandTopOffset,
             onToggleLockScreenTodo = onToggleLockScreenTodo,
+            onToggleExcludeFromRecents = onToggleExcludeFromRecents,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
@@ -150,6 +153,7 @@ fun OriginOsGuideContent(
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
     onAdjustIslandTopOffset: (Int) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
+    onToggleExcludeFromRecents: (Boolean) -> Unit = {},
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -412,6 +416,30 @@ fun OriginOsGuideContent(
                         fontWeight = FontWeight.Medium,
                         color = orange,
                         modifier = Modifier.clickable(onClick = onOpenLockScreenChannelSettings)
+                    )
+                }
+
+                InsetDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsIconBadge(Icons.Rounded.VisibilityOff, Color(0xFF34C759))
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("不在最近任务中显示（防误划）", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "退回桌面后隐藏多任务卡片，避免日常清理后台误划导致锁屏小组件掉线",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = status.excludeFromRecents,
+                        onCheckedChange = onToggleExcludeFromRecents
                     )
                 }
 
