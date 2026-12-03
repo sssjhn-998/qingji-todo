@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowInsets
@@ -164,7 +166,16 @@ class DynamicIslandHostController(
     private val onDismissed: () -> Unit = {}
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private inline fun runOnMain(crossinline block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post { block() }
+        }
+    }
 
     private var compactWindow: FrameLayout? = null
     private var expandedWindow: FrameLayout? = null
@@ -181,6 +192,18 @@ class DynamicIslandHostController(
     private var cutoutPlacement by mutableStateOf(CutoutPlacement(24, 24, 22, 34))
 
     fun showTask(
+        todoId: Long,
+        title: String,
+        note: String,
+        dueMillis: Long,
+        isPreAlert: Boolean
+    ) {
+        runOnMain {
+            showTaskOnMain(todoId, title, note, dueMillis, isPreAlert)
+        }
+    }
+
+    private fun showTaskOnMain(
         todoId: Long,
         title: String,
         note: String,
@@ -228,19 +251,23 @@ class DynamicIslandHostController(
     }
 
     fun dismiss() {
-        autoDismissJob?.cancel()
-        handoffJob?.cancel()
-        removeCompactWindow()
-        removeExpandedWindow()
-        onDismissed()
+        runOnMain {
+            autoDismissJob?.cancel()
+            handoffJob?.cancel()
+            removeCompactWindow()
+            removeExpandedWindow()
+            onDismissed()
+        }
     }
 
     fun destroy() {
-        autoDismissJob?.cancel()
-        handoffJob?.cancel()
-        removeCompactWindow()
-        removeExpandedWindow()
-        scope.cancel()
+        runOnMain {
+            autoDismissJob?.cancel()
+            handoffJob?.cancel()
+            removeCompactWindow()
+            removeExpandedWindow()
+            scope.cancel()
+        }
     }
 
     private fun attachCompactWindow() {

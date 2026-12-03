@@ -19,6 +19,7 @@ import com.qingji.todo.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ReminderReceiver : BroadcastReceiver() {
 
@@ -49,6 +50,26 @@ class ReminderReceiver : BroadcastReceiver() {
                         AppPreferences.isDynamicIslandEnabled(appContext) &&
                         AppPreferences.isDynamicIslandPreAlertEnabled(appContext)
                     ) {
+                        withContext(Dispatchers.Main) {
+                            DynamicIslandOverlayService.showReminder(
+                                context = appContext,
+                                todoId = todoId,
+                                title = title,
+                                note = note,
+                                dueMillis = dueMillis,
+                                isDemo = false,
+                                isPreAlert = true
+                            )
+                        }
+                    }
+                    return@launch
+                }
+
+                // 正式到期：弹出高优先级通知 + 主线程拉起展开式灵动岛 + 刷新桌面/锁屏
+                showNotification(appContext, todoId, title, note)
+
+                if (AppPreferences.isDynamicIslandEnabled(appContext)) {
+                    withContext(Dispatchers.Main) {
                         DynamicIslandOverlayService.showReminder(
                             context = appContext,
                             todoId = todoId,
@@ -56,25 +77,9 @@ class ReminderReceiver : BroadcastReceiver() {
                             note = note,
                             dueMillis = dueMillis,
                             isDemo = false,
-                            isPreAlert = true
+                            isPreAlert = false
                         )
                     }
-                    return@launch
-                }
-
-                // 正式到期：弹出高优先级通知 + 展开式灵动岛 + 刷新桌面/锁屏
-                showNotification(appContext, todoId, title, note)
-
-                if (AppPreferences.isDynamicIslandEnabled(appContext)) {
-                    DynamicIslandOverlayService.showReminder(
-                        context = appContext,
-                        todoId = todoId,
-                        title = title,
-                        note = note,
-                        dueMillis = dueMillis,
-                        isDemo = false,
-                        isPreAlert = false
-                    )
                 }
 
                 app.repository.syncExternalSurfaces()

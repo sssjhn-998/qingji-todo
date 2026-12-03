@@ -7,16 +7,17 @@ import android.content.Intent
 import android.provider.Settings
 import com.qingji.todo.TodoApplication
 import com.qingji.todo.data.AppPreferences
+import com.qingji.todo.island.IslandAccessibilityService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 /**
- * 锁屏小组件统一触发协调器（防重入去抖）：
- * - 同时由 IslandAccessibilityService（系统级常驻，划掉 App 后依然存活）
- *   与 LockScreenWakeService（常规后台守护）调用；
- * - 800ms 内防重入，确保熄屏/亮屏只干净拉起一次 LockScreenWidgetActivity。
+ * 锁屏小组件统一触发协调器：
+ * - 优先路径（100% 稳定抗划杀）：若无障碍顶层服务在线，直接使用 TYPE_ACCESSIBILITY_OVERLAY
+ *   将苹果风小组件浮现在原生锁屏界面之上（无需 startActivity，OriginOS 无法拦截）；
+ * - 兜底路径：未开启无障碍时，同步刷新系统锁屏通知卡片 + 尝试拉起 LockScreenWidgetActivity。
  */
 object LockScreenTriggerCoordinator {
 
@@ -25,13 +26,20 @@ object LockScreenTriggerCoordinator {
     @Volatile
     private var lastTriggerAtMs: Long = 0L
 
+    @Volatile
+    private var lastTriggerAction: String = ""
+
     fun onScreenEvent(context: Context, action: String) {
         if (action != Intent.ACTION_SCREEN_OFF && action != Intent.ACTION_SCREEN_ON) return
         val appContext = context.applicationContext
-        if (!AppPreferences.isLockScreenTodoEnabled(appContext)) return
+        if (!AppPreferences.isLockScreenTodoEnabled(appContext)) {
+            IslandAccessibilityService.instance?.hideLockScreenWidget()
+            return
+        }
 
         val now = System.currentTimeMillis()
-        if (now - lastTriggerAtMs < 800L) return
+        if (action == lastTriggerAction && now - lastTriggerAtMs < 400L) return
+        lastTriggerAction = action
         lastTriggerAtMs = now
 
         scope.launch {
@@ -40,17 +48,35 @@ object LockScreenTriggerCoordinator {
                 val allItems = app.repository.getAllSync()
                 val pending = allItems.filter { !it.isCompleted }
 
-                // 同步刷新系统锁屏通知卡片（双保险）
+                // 1. 同步刷新系统锁屏通知卡片
                 LockScreenTodoManager.refresh(appContext, allItems, forceRepush = false)
 
-                if (pending.isEmpty()) return@launch
-                if (!Settings.canDrawOverlays(appContext)) return@launch
+                val acc = IslandAccessibilityService.instance
+                if (pending.isEmpty()) {
+                    acc?.hideLockScreenWidget()
+                    return@launch
+                }
 
+                // 2. 优先使用无障碍顶层锁屏悬浮小组件（退出/划掉软件后依然 100% 稳定显示，不被 OriginOS 后台弹窗拦截）
+                if (acc != null) {
+                    if (action == Intent.ACTION_SCREEN_ON) {
+                        val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                        if (!km.isKeyguardLocked) {
+                            acc.hideLockScreenWidget()
+                            return@launch
+                        }
+                    }
+                    val isScreenOff = (action == Intent.ACTION_SCREEN_OFF)
+                    acc.showLockScreenWidget(pending, forceEvenIfUnlocked = isScreenOff)
+                    return@launch
+                }
+
+                // 3. 未开启无障碍时的兜底方案
+                if (!Settings.canDrawOverlays(appContext)) return@launch
                 if (action == Intent.ACTION_SCREEN_ON) {
                     val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                     if (!km.isKeyguardLocked) return@launch
                 }
-
                 appContext.startActivity(
                     LockScreenWidgetActivity.createIntent(appContext, previewMode = false)
                 )

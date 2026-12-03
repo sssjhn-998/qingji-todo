@@ -109,7 +109,7 @@ fun AppleDateTimePickerContent(
     val zone = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now(zone) }
     val initialZdt = remember(initialMillis) {
-        val base = initialMillis ?: (System.currentTimeMillis() + 60 * 60_000L)
+        val base = initialMillis ?: System.currentTimeMillis()
         Instant.ofEpochMilli(base).atZone(zone)
     }
 

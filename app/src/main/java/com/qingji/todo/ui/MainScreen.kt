@@ -59,9 +59,11 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -499,27 +501,29 @@ fun MainScreen(
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             uiState.visibleItems.forEachIndexed { index, item ->
-                                SwipeableAppleTodoRow(
-                                    item = item,
-                                    redAccent = redAccent,
-                                    orangeAccent = orangeAccent,
-                                    onToggle = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onToggleComplete(item.id)
-                                    },
-                                    onClick = {
-                                        editingItem = item
-                                        showEditor = true
-                                    },
-                                    onSwipeDelete = { handleDeleteWithUndo(item) },
-                                    onSwipePostpone = { handlePostpone(item) }
-                                )
-                                if (index < uiState.visibleItems.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 52.dp),
-                                        thickness = 0.5.dp,
-                                        color = MaterialTheme.colorScheme.outlineVariant
+                                key(item.id) {
+                                    SwipeableAppleTodoRow(
+                                        item = item,
+                                        redAccent = redAccent,
+                                        orangeAccent = orangeAccent,
+                                        onToggle = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onToggleComplete(item.id)
+                                        },
+                                        onClick = {
+                                            editingItem = item
+                                            showEditor = true
+                                        },
+                                        onSwipeDelete = { handleDeleteWithUndo(item) },
+                                        onSwipePostpone = { handlePostpone(item) }
                                     )
+                                    if (index < uiState.visibleItems.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 52.dp),
+                                            thickness = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -662,21 +666,30 @@ private fun SwipeableAppleTodoRow(
     onSwipeDelete: () -> Unit,
     onSwipePostpone: () -> Unit
 ) {
+    val latestDelete by rememberUpdatedState(onSwipeDelete)
+    val latestPostpone by rememberUpdatedState(onSwipePostpone)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
                 SwipeToDismissBoxValue.EndToStart -> {
-                    onSwipeDelete()
+                    latestDelete()
                     true
                 }
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    onSwipePostpone()
+                    latestPostpone()
                     false // 顺延后自动弹回原位
                 }
-                SwipeToDismissBoxValue.Settled -> false
+                SwipeToDismissBoxValue.Settled -> true // 必须返回 true，允许随时弹回静止态
             }
         }
     )
+
+    // 防止撤销恢复或列表复用时残留红色删除背景
+    LaunchedEffect(item.id) {
+        if (dismissState.currentValue != SwipeToDismissBoxValue.Settled) {
+            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
