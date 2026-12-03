@@ -97,6 +97,8 @@ object OtaUpdateManager {
                     continue
                 }
                 val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    .trimStart('\uFEFF')
+                    .trim()
                 val json = JSONObject(raw)
                 val parsed = parseManifest(json)
                 if (parsed == null) {

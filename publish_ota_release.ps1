@@ -50,7 +50,7 @@ $manifest = [ordered]@{
     sha256       = $sha256
     forceUpdate  = $false
 } | ConvertTo-Json -Depth 3
-Set-Content -Path (Join-Path $tmpOta "version.json") -Value $manifest -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $tmpOta "version.json"), $manifest, [System.Text.UTF8Encoding]::new($false))
 
 Push-Location $tmpOta
 git init -b ota

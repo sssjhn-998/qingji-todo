@@ -28,7 +28,7 @@ $manifest = [ordered]@{
     sha256       = $sha256
     forceUpdate  = $false
 } | ConvertTo-Json -Depth 3
-Set-Content -Path (Join-Path $otaDir 'version.json') -Value $manifest -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $otaDir 'version.json'), $manifest, [System.Text.UTF8Encoding]::new($false))
 
 Write-Host "打包完成：$(Resolve-Path $apkName)" -ForegroundColor Green
 Write-Host "SHA-256 : $sha256" -ForegroundColor Cyan
