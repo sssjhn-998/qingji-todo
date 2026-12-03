@@ -60,7 +60,12 @@ object LockScreenTriggerCoordinator {
                     LockScreenTodoManager.cancel(appContext)
                     if (action == Intent.ACTION_SCREEN_ON) {
                         val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-                        if (!km.isKeyguardLocked) {
+                        if (LockScreenVisibilityGuard.shouldHide(
+                                isKeyguardLocked = km.isKeyguardLocked,
+                                isDeviceSecure = km.isDeviceSecure,
+                                isDeviceLocked = km.isDeviceLocked
+                            )
+                        ) {
                             acc.hideLockScreenWidget()
                             return@launch
                         }

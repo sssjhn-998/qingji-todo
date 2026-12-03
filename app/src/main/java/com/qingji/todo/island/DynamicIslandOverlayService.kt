@@ -169,10 +169,10 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
             isPreAlert: Boolean = false
         ): Boolean {
             val effectiveId = if (isDemo) -1L else todoId
-            // 优先使用无障碍最高层级图层（TYPE_ACCESSIBILITY_OVERLAY）：真正绘制在状态栏之上并包裹前置镜头
-            val acc = IslandAccessibilityService.instance
-            if (acc != null) {
-                acc.showTask(
+            // 优先使用独立进程无障碍最高层级图层（TYPE_ACCESSIBILITY_OVERLAY）：真正绘制在状态栏之上并包裹前置镜头
+            if (IslandAccessibilityService.isEnabled(context)) {
+                IslandAccessibilityService.dispatchShowTask(
+                    context = context,
                     todoId = effectiveId,
                     title = title,
                     note = note,
@@ -199,7 +199,7 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         }
 
         fun dismiss(context: Context) {
-            IslandAccessibilityService.instance?.dismissIsland()
+            IslandAccessibilityService.dispatchDismiss(context)
             try {
                 context.startService(
                     Intent(context, DynamicIslandOverlayService::class.java).apply {

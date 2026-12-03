@@ -48,6 +48,7 @@ abstract class TodoDatabase : RoomDatabase() {
                 TodoDatabase::class.java,
                 "qingji_todo.db"
             )
+                .enableMultiInstanceInvalidation()
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .addCallback(object : Callback() {
                     override fun onCreate(supportDb: SupportSQLiteDatabase) {

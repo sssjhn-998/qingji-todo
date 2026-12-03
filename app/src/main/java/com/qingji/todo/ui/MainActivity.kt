@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onAdjustIslandTopOffset = { offsetDp ->
                         AppPreferences.setIslandTopOffsetDp(this, offsetDp)
+                        com.qingji.todo.island.IslandAccessibilityService.dispatchSyncConfig(this, topOffsetDp = offsetDp)
                         healthStatus = OriginOsHelper.inspectStatus(this)
                         DynamicIslandOverlayService.showReminder(
                             context = this,
@@ -246,6 +247,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onToggleLockScreenTodo = { enabled ->
                         AppPreferences.setLockScreenTodoEnabled(this, enabled)
+                        com.qingji.todo.island.IslandAccessibilityService.dispatchSyncConfig(this, lockScreenEnabled = enabled)
                         healthStatus = OriginOsHelper.inspectStatus(this)
                         LockScreenWakeService.syncState(this)
                         lifecycleScope.launch {

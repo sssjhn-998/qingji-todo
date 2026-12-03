@@ -67,6 +67,24 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
+ * 解锁瞬时隐藏判定器（纯函数，可 100% 单元测试）：
+ * - 在 vivo OriginOS 上，指纹/人脸解锁通过瞬间 isDeviceLocked 立即变 false（t=0ms），
+ *   而 isKeyguardLocked 要等解锁动画结束后约 300ms 才变 false；
+ * - 因此在设备启用了安全锁屏（isDeviceSecure=true）时，一旦 !isDeviceLocked 即可提前 300ms 抢先隐藏，彻底零残留。
+ */
+object LockScreenVisibilityGuard {
+    fun shouldHide(
+        isKeyguardLocked: Boolean,
+        isDeviceSecure: Boolean,
+        isDeviceLocked: Boolean
+    ): Boolean {
+        if (!isKeyguardLocked) return true
+        if (isDeviceSecure && !isDeviceLocked) return true
+        return false
+    }
+}
+
+/**
  * 原生 OriginOS / iOS 18 液态毛玻璃质感「锁屏悬浮待办小组件」：
  * - 与 vivo 锁屏天气/日出挂件同款轻透液态玻璃视觉（通透白雾玻璃渐变 + 顶部高光细描边 + 纯白微阴影文字）
  * - 精准定位在屏幕 39% 高度处：完整避开锁屏大时钟与天气/日出小组件，且与底部超声波指纹区保持充裕留白
@@ -179,15 +197,22 @@ class LockScreenOverlayController(
         }
     }
 
+    private fun shouldHideNow(): Boolean {
+        return LockScreenVisibilityGuard.shouldHide(
+            isKeyguardLocked = keyguardManager.isKeyguardLocked,
+            isDeviceSecure = keyguardManager.isDeviceSecure,
+            isDeviceLocked = keyguardManager.isDeviceLocked
+        )
+    }
+
     /**
-     * 亮屏瞬间启动 25ms 高频锁屏态检测（仅在亮屏且卡片可见的几秒内运行，息屏或解锁立即停止，零额外耗电）：
-     * Android 的 ACTION_USER_PRESENT 广播通常比解锁动画慢 300~500ms，
-     * 直接检测 KeyguardManager.isKeyguardLocked 可在指纹/人脸解锁通过后的 25ms 内抢先移除卡片，彻底避免残留在桌面。
+     * 亮屏瞬间启动 16ms 高频锁屏态监测（仅在亮屏且卡片可见的几秒内运行，息屏或解锁立即停止，零额外耗电）：
+     * 结合 isDeviceLocked（指纹/人脸通过瞬间即变 false）与窗口切换事件，抢先于桌面动画 0-16ms 内移除卡片。
      */
     fun onScreenTurnedOn() {
         runOnMain {
             if (overlayView == null) return@runOnMain
-            if (!keyguardManager.isKeyguardLocked) {
+            if (shouldHideNow()) {
                 hideOnMain()
             } else {
                 startUnlockWatcher()
@@ -205,14 +230,13 @@ class LockScreenOverlayController(
         unlockWatchJob = scope.launch {
             while (isActive) {
                 if (!powerManager.isInteractive) {
-                    // 息屏后立即停止轮询，0 耗电
                     break
                 }
-                if (!keyguardManager.isKeyguardLocked) {
+                if (shouldHideNow()) {
                     runOnMain { hideOnMain() }
                     break
                 }
-                delay(25L)
+                delay(16L)
             }
         }
     }

@@ -17,18 +17,19 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
+import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.lockscreen.LockScreenOverlayController
 import com.qingji.todo.lockscreen.LockScreenTriggerCoordinator
+import com.qingji.todo.lockscreen.LockScreenVisibilityGuard
 import com.qingji.todo.lockscreen.LockScreenWakeService
 
 /**
- * 极简无障碍顶层图层服务：
- * - 零屏幕内容读取（canRetrieveWindowContent=false，不监听任何无障碍事件）
- * - 双重作用（均为 Android 官方 TYPE_ACCESSIBILITY_OVERLAY 最高优先级图层）：
- *   1. 灵动岛绘制在系统状态栏之上并包裹 vivo X300 前置镜头，优先响应点击与滑页；
- *   2. 划掉关闭 App 后仍由系统托管，锁屏亮屏时直接在原生锁屏壁纸与时钟下方悬浮展示苹果风待办小组件，
- *      解锁（ACTION_USER_PRESENT）瞬间毫秒级隐藏。
+ * 独立轻量进程（:island）的无障碍顶层图层服务：
+ * - 与主界面进程完全隔离：从最近任务划掉关闭轻记待办时，独立守护进程不被误杀，锁屏小组件持续有效；
+ * - 零屏幕内容读取（canRetrieveWindowContent=false），仅监听窗口包名切换（TYPE_WINDOW_STATE_CHANGED），
+ *   一旦指纹/人脸解锁进入桌面（非 SystemUI 窗口），0ms 同步隐藏锁屏小组件，彻底告别桌面残留；
+ * - 通过应用内跨进程广播接收主进程/闹钟的灵动岛展示与配置同步指令。
  */
 class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -37,6 +38,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     private var controller: DynamicIslandHostController? = null
     private var lockScreenOverlay: LockScreenOverlayController? = null
     private var screenReceiverRegistered = false
+    private var ipcReceiverRegistered = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -47,7 +49,12 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             }
             if (action == Intent.ACTION_SCREEN_ON) {
                 val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-                if (!km.isKeyguardLocked) {
+                if (LockScreenVisibilityGuard.shouldHide(
+                        isKeyguardLocked = km.isKeyguardLocked,
+                        isDeviceSecure = km.isDeviceSecure,
+                        isDeviceLocked = km.isDeviceLocked
+                    )
+                ) {
                     lockScreenOverlay?.hide()
                     return
                 }
@@ -56,6 +63,47 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 lockScreenOverlay?.onScreenTurnedOff()
             }
             LockScreenTriggerCoordinator.onScreenEvent(this@IslandAccessibilityService, action)
+        }
+    }
+
+    private val ipcReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                ACTION_IPC_SHOW_ISLAND -> {
+                    val todoId = intent.getLongExtra(EXTRA_TODO_ID, -1L)
+                    val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+                    val note = intent.getStringExtra(EXTRA_NOTE).orEmpty()
+                    val dueMillis = intent.getLongExtra(EXTRA_DUE_MILLIS, System.currentTimeMillis())
+                    val isPreAlert = intent.getBooleanExtra(EXTRA_IS_PRE_ALERT, false)
+                    if (intent.hasExtra(EXTRA_TOP_OFFSET_DP)) {
+                        AppPreferences.setIslandTopOffsetDp(
+                            this@IslandAccessibilityService,
+                            intent.getIntExtra(EXTRA_TOP_OFFSET_DP, 0)
+                        )
+                    }
+                    showTask(todoId, title, note, dueMillis, isPreAlert)
+                }
+
+                ACTION_IPC_DISMISS_ISLAND -> {
+                    dismissIsland()
+                }
+
+                ACTION_IPC_SYNC_CONFIG -> {
+                    if (intent.hasExtra(EXTRA_LOCK_SCREEN_ENABLED)) {
+                        val enabled = intent.getBooleanExtra(EXTRA_LOCK_SCREEN_ENABLED, true)
+                        AppPreferences.setLockScreenTodoEnabled(this@IslandAccessibilityService, enabled)
+                        if (!enabled) {
+                            hideLockScreenWidget()
+                        }
+                    }
+                    if (intent.hasExtra(EXTRA_TOP_OFFSET_DP)) {
+                        AppPreferences.setIslandTopOffsetDp(
+                            this@IslandAccessibilityService,
+                            intent.getIntExtra(EXTRA_TOP_OFFSET_DP, 0)
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -102,6 +150,20 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             )
             screenReceiverRegistered = true
         }
+        if (!ipcReceiverRegistered) {
+            val ipcFilter = IntentFilter().apply {
+                addAction(ACTION_IPC_SHOW_ISLAND)
+                addAction(ACTION_IPC_DISMISS_ISLAND)
+                addAction(ACTION_IPC_SYNC_CONFIG)
+            }
+            ContextCompat.registerReceiver(
+                this,
+                ipcReceiver,
+                ipcFilter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            ipcReceiverRegistered = true
+        }
         instance = this
         LockScreenWakeService.syncState(this)
     }
@@ -129,7 +191,12 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     fun showLockScreenWidget(pendingItems: List<TodoItem>, forceEvenIfUnlocked: Boolean = false) {
         if (!forceEvenIfUnlocked) {
             val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-            if (!km.isKeyguardLocked) {
+            if (LockScreenVisibilityGuard.shouldHide(
+                    isKeyguardLocked = km.isKeyguardLocked,
+                    isDeviceSecure = km.isDeviceSecure,
+                    isDeviceLocked = km.isDeviceLocked
+                )
+            ) {
                 lockScreenOverlay?.hide()
                 return
             }
@@ -142,24 +209,30 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // 零监听、零读取屏幕内容
+        // 仅检查顶级窗口切换包名，绝不读取任何界面文本或视图树：
+        // 一旦离开 SystemUI 锁屏进入桌面（如 com.bbk.launcher2）或任意应用，0ms 同步隐藏锁屏小组件
+        if (event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val pkg = event.packageName?.toString()
+            if (!pkg.isNullOrBlank() && pkg != "com.android.systemui" && pkg != packageName) {
+                lockScreenOverlay?.hide()
+            }
+        }
     }
 
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
-        unregisterScreenReceiverSafely()
+        unregisterReceiversSafely()
         if (instance === this) instance = null
         controller?.destroy()
         controller = null
         lockScreenOverlay?.destroy()
         lockScreenOverlay = null
-        LockScreenWakeService.syncState(this)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        unregisterScreenReceiverSafely()
+        unregisterReceiversSafely()
         if (instance === this) instance = null
         controller?.destroy()
         controller = null
@@ -171,7 +244,7 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         super.onDestroy()
     }
 
-    private fun unregisterScreenReceiverSafely() {
+    private fun unregisterReceiversSafely() {
         if (screenReceiverRegistered) {
             try {
                 unregisterReceiver(screenReceiver)
@@ -179,9 +252,27 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             }
             screenReceiverRegistered = false
         }
+        if (ipcReceiverRegistered) {
+            try {
+                unregisterReceiver(ipcReceiver)
+            } catch (_: Exception) {
+            }
+            ipcReceiverRegistered = false
+        }
     }
 
     companion object {
+        private const val ACTION_IPC_SHOW_ISLAND = "com.qingji.todo.IPC_SHOW_ISLAND"
+        private const val ACTION_IPC_DISMISS_ISLAND = "com.qingji.todo.IPC_DISMISS_ISLAND"
+        private const val ACTION_IPC_SYNC_CONFIG = "com.qingji.todo.IPC_SYNC_CONFIG"
+        private const val EXTRA_TODO_ID = "extra_todo_id"
+        private const val EXTRA_TITLE = "extra_title"
+        private const val EXTRA_NOTE = "extra_note"
+        private const val EXTRA_DUE_MILLIS = "extra_due_millis"
+        private const val EXTRA_IS_PRE_ALERT = "extra_is_pre_alert"
+        private const val EXTRA_TOP_OFFSET_DP = "extra_top_offset_dp"
+        private const val EXTRA_LOCK_SCREEN_ENABLED = "extra_lock_screen_enabled"
+
         @Volatile
         var instance: IslandAccessibilityService? = null
             private set
@@ -199,6 +290,53 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             } catch (_: Exception) {
                 false
             }
+        }
+
+        fun dispatchShowTask(
+            context: Context,
+            todoId: Long,
+            title: String,
+            note: String,
+            dueMillis: Long,
+            isPreAlert: Boolean
+        ) {
+            val local = instance
+            if (local != null) {
+                local.showTask(todoId, title, note, dueMillis, isPreAlert)
+                return
+            }
+            val intent = Intent(ACTION_IPC_SHOW_ISLAND).apply {
+                setPackage(context.packageName)
+                putExtra(EXTRA_TODO_ID, todoId)
+                putExtra(EXTRA_TITLE, title)
+                putExtra(EXTRA_NOTE, note)
+                putExtra(EXTRA_DUE_MILLIS, dueMillis)
+                putExtra(EXTRA_IS_PRE_ALERT, isPreAlert)
+                putExtra(EXTRA_TOP_OFFSET_DP, AppPreferences.getIslandTopOffsetDp(context))
+            }
+            context.sendBroadcast(intent)
+        }
+
+        fun dispatchDismiss(context: Context) {
+            val local = instance
+            if (local != null) {
+                local.dismissIsland()
+                return
+            }
+            context.sendBroadcast(Intent(ACTION_IPC_DISMISS_ISLAND).setPackage(context.packageName))
+        }
+
+        fun dispatchSyncConfig(
+            context: Context,
+            lockScreenEnabled: Boolean? = null,
+            topOffsetDp: Int? = null
+        ) {
+            val intent = Intent(ACTION_IPC_SYNC_CONFIG).apply {
+                setPackage(context.packageName)
+                if (lockScreenEnabled != null) putExtra(EXTRA_LOCK_SCREEN_ENABLED, lockScreenEnabled)
+                if (topOffsetDp != null) putExtra(EXTRA_TOP_OFFSET_DP, topOffsetDp)
+            }
+            context.sendBroadcast(intent)
         }
     }
 }

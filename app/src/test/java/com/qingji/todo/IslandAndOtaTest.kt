@@ -5,6 +5,7 @@ import com.qingji.todo.island.CutoutGeometryCalculator
 import com.qingji.todo.island.IslandGestureClassifier
 import com.qingji.todo.island.IslandGestureResult
 import com.qingji.todo.island.IslandPlacementCalculator
+import com.qingji.todo.lockscreen.LockScreenVisibilityGuard
 import com.qingji.todo.ota.OtaUpdateManager
 import com.qingji.todo.util.NaturalLanguageTodoParser
 import org.junit.Assert.assertEquals
@@ -101,6 +102,17 @@ class IslandAndOtaTest {
             listOf("1.5.2", "ota-v1.4.9", "ota-v1.5.2", "ota-v1.5.1", "ota-v1.10.0")
         )
         assertEquals("ota-v1.10.0", latest)
+    }
+
+    @Test
+    fun lockScreenVisibilityGuardHidesImmediatelyOnBiometricAuth() {
+        // 处于锁屏且未验证指纹：保持显示
+        assertEquals(false, LockScreenVisibilityGuard.shouldHide(isKeyguardLocked = true, isDeviceSecure = true, isDeviceLocked = true))
+        // 指纹/人脸刚通过瞬间（isDeviceLocked 立刻变 false，但锁屏动画还在播放 isKeyguardLocked=true）：必须立刻隐藏！
+        assertEquals(true, LockScreenVisibilityGuard.shouldHide(isKeyguardLocked = true, isDeviceSecure = true, isDeviceLocked = false))
+        // 无密码滑动锁屏：仍在锁屏界面保持显示，划开后立刻隐藏
+        assertEquals(false, LockScreenVisibilityGuard.shouldHide(isKeyguardLocked = true, isDeviceSecure = false, isDeviceLocked = false))
+        assertEquals(true, LockScreenVisibilityGuard.shouldHide(isKeyguardLocked = false, isDeviceSecure = false, isDeviceLocked = false))
     }
 
     @Test

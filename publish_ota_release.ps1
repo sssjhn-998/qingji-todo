@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.4",
-    [int]$VersionCode = 19,
-    [string]$Notes = "1. 正式启用 GitHub Pages 零延迟 OTA 永久源（sssjhn-998.github.io/qingji-todo/version.json）+ 多源最高版本择优：每次发布新版约 15 秒全球同步，打开 App 自动弹窗一键更新，彻底终结边缘缓存延迟`n2. 包含全部近期升级：锁屏 OriginOS 液态毛玻璃小组件 + 解锁 25ms 零残留 + 灵动岛顶层覆盖挖孔与零偏移收起 + 苹果风一体化日历滚轮时间选择器",
+    [string]$Version = "1.5.5",
+    [int]$VersionCode = 20,
+    [string]$Notes = "1. 彻底消灭「解锁后锁屏待办仍延迟出现在桌面」：升级三联 0ms 瞬时隐藏引擎——① 指纹/人脸验证通过瞬间（isDeviceLocked=false）抢先解锁动画 300ms 移除；② 监听窗口包名切换事件（仅判断包名、绝不读屏），离开系统锁屏瞬间 0ms 隐藏；③ 16ms 高频锁屏态监测`n2. 彻底解决「后台划掉关闭 App 后锁屏小组件立刻失效」：将无障碍守护服务隔离至独立轻量进程 :island，并启用 Room 多进程同步（enableMultiInstanceInvalidation），划掉主界面不再误杀锁屏与灵动岛守护进程",
     [switch]$SkipBuild
 )
 

@@ -135,8 +135,8 @@ class LockScreenWakeService : Service() {
 
         fun syncState(context: Context) {
             val appContext = context.applicationContext
-            // 如果无障碍顶层服务已在运行，则直接由系统级无障碍服务托管锁屏监听，不再需要额外常驻服务
-            val handledByAccessibility = IslandAccessibilityService.instance != null
+            // 如果独立进程无障碍顶层服务已启用，则直接由 :island 系统级托管锁屏监听，无需额外常驻服务
+            val handledByAccessibility = IslandAccessibilityService.isEnabled(appContext)
             if (AppPreferences.isLockScreenTodoEnabled(appContext) &&
                 Settings.canDrawOverlays(appContext) &&
                 !handledByAccessibility
