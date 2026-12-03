@@ -13,8 +13,8 @@ android {
         applicationId = "com.qingji.todo"
         minSdk = 29
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.4.3"
+        versionCode = 9
+        versionName = "1.4.4"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -103,4 +103,6 @@ dependencies {
     // Coroutines & WorkManager (OTA 后台升级检查推送)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    testImplementation("junit:junit:4.13.2")
 }

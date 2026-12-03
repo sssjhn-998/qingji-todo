@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.4.3",
-    [int]$VersionCode = 8,
-    [string]$Notes = "1. 灵动岛全面重构：自动对齐 vivo X300 挖孔中心、32dp 原生比例、120Hz 无卡顿弹簧动画与左右滑动切任务`n2. 修复 vivo 锁屏待办显示问题：升级高优静音锁屏通道并新增一键测试与通道直达`n3. OTA 升级全面接入国内高速 CDN（jsDelivr 多节点自动容灾），国内 Wi-Fi / 5G 免代理秒级直连升级",
+    [string]$Version = "1.4.4",
+    [int]$VersionCode = 9,
+    [string]$Notes = "1. 彻底修复灵动岛摄像头避让：改用 Android DisplayCutout.cutoutPath 物理圆孔边界，紧凑态左右避让镜头、展开态顶部预留纯黑镜头区`n2. 彻底修复「缩小一次后点不开」：重写统一手势引擎（awaitEachGesture + rememberUpdatedState）并扩大紧凑态隐形触控区至 46dp`n3. 彻底修复「左右滑动位置偏移」：外壳锁死挖孔中心且在 finally 中强制归零，仅内部任务内容丝滑翻页；新增点击屏幕外部自动收起",
     [switch]$SkipBuild
 )
 

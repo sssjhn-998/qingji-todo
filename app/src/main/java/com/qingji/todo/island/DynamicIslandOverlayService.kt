@@ -7,15 +7,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,10 +52,55 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 120Hz 原生挖孔贴合版灵动岛悬浮服务：
- * - 自动读取 DisplayCutout 精确对齐 vivo X300 顶部挖孔中心
- * - 展开/收起采用单次窗口尺寸切换 + 内部纯 Compose 弹簧插值，杜绝逐帧重分配卡顿
- * - 自动载入待办列表，支持在灵动岛内左右滑动切换多条待办
+ * 挖孔几何测量结果（纯数学可单测）
+ */
+data class CutoutPlacement(
+    val windowTopY: Int,
+    val holeWidthDp: Int,
+    val holeHeightDp: Int,
+    val expandedTopClearanceDp: Int
+)
+
+object CutoutGeometryCalculator {
+    /**
+     * 根据系统摄像头物理边界（优先 cutoutPath 紧致外接框，其次 boundingRectTop 底部估算）计算灵动岛精确坐标：
+     * - 紧凑态胶囊垂直中心与摄像头物理圆心严格对齐
+     * - 展开态顶部纯黑避让高度保证内容完全位于摄像头物理底边之下
+     */
+    fun calculate(
+        lensTopPx: Float,
+        lensBottomPx: Float,
+        lensWidthPx: Float,
+        density: Float,
+        userOffsetDp: Int
+    ): CutoutPlacement {
+        val safeDensity = if (density > 0f) density else 3f
+        val lensHeightDp = ((lensBottomPx - lensTopPx) / safeDensity).toInt().coerceIn(18, 36)
+        val lensWidthDp = (lensWidthPx / safeDensity).toInt().coerceIn(20, 44)
+
+        val pillHeightDp = maxOf(lensHeightDp + 6, 32)
+        val pillHeightPx = pillHeightDp * safeDensity
+        val lensCenterY = (lensTopPx + lensBottomPx) / 2f
+        val userOffsetPx = userOffsetDp * safeDensity
+
+        val windowTopY = (lensCenterY - pillHeightPx / 2f + userOffsetPx).toInt().coerceAtLeast(0)
+        val lensBottomInWindowDp = ((lensBottomPx - windowTopY) / safeDensity).toInt().coerceAtLeast(pillHeightDp - 4)
+        val expandedTopClearanceDp = (lensBottomInWindowDp + 6).coerceIn(28, 48)
+
+        return CutoutPlacement(
+            windowTopY = windowTopY,
+            holeWidthDp = lensWidthDp,
+            holeHeightDp = lensHeightDp,
+            expandedTopClearanceDp = expandedTopClearanceDp
+        )
+    }
+}
+
+/**
+ * 120Hz 原生挖孔贴合版灵动岛悬浮服务（v1.4.4）：
+ * - 使用 Android 12+ DisplayCutout.cutoutPath 精准获取前置镜头紧致物理边界
+ * - 展开时启用 FLAG_WATCH_OUTSIDE_TOUCH，点击屏幕外部自动平滑收起为紧凑胶囊
+ * - 修复多次展开/收起状态同步与窗口触控区尺寸问题，保证随时可点开、随时可收起
  */
 class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
 
@@ -67,7 +114,7 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
     private var shrinkWindowJob: Job? = null
 
     private var windowManager: WindowManager? = null
-    private var overlayView: ComposeView? = null
+    private var rootContainer: FrameLayout? = null
     private var windowParams: WindowManager.LayoutParams? = null
 
     private var taskCards by mutableStateOf<List<IslandTaskCard>>(emptyList())
@@ -75,7 +122,7 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
     private var primaryDueMillis by mutableLongStateOf(0L)
     private var isPreAlertMode by mutableStateOf(false)
     private var isExpanded by mutableStateOf(false)
-    private var cutoutWidthDp by mutableIntStateOf(28)
+    private var placement by mutableStateOf(CutoutPlacement(windowTopY = 24, holeWidthDp = 26, holeHeightDp = 24, expandedTopClearanceDp = 34))
 
     override fun onCreate() {
         super.onCreate()
@@ -122,7 +169,6 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         currentIndex = 0
         promoteForeground(title)
 
-        // 先显示紧凑胶囊或展开态，同时异步加载其余待办支持左右滑动切换
         val wantExpanded = !isPreAlert
         showOrUpdateOverlay(initiallyExpanded = wantExpanded)
         loadAdditionalPendingTasks(primaryCard, isDemo)
@@ -154,8 +200,8 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                     listOf(
                         IslandTaskCard(
                             id = -2L,
-                            title = "左右滑动可切换下一条待办",
-                            note = "轻触胶囊收起，上滑关闭灵动岛",
+                            title = "左右滑动可原地切换待办",
+                            note = "点击胶囊可随时展开或收起，上滑关闭",
                             dueLabel = "今天 20:00",
                             isOverdue = false
                         )
@@ -170,31 +216,72 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         }
     }
 
-    private fun computeCutoutMetrics(): Pair<Int, Int> {
+    private fun measureCutoutPlacement(): CutoutPlacement {
         val density = resources.displayMetrics.density
-        val userOffsetPx = (AppPreferences.getIslandTopOffsetDp(this) * density).toInt()
-        val pillHeightPx = (32f * density).toInt()
+        val userOffsetDp = AppPreferences.getIslandTopOffsetDp(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
                 val metrics = windowManager?.currentWindowMetrics
                 val cutout = metrics?.windowInsets?.displayCutout
-                val rect = cutout?.boundingRectTop
-                if (rect != null && rect.height() > 0) {
-                    val holeWidthDp = (rect.width() / density).toInt().coerceIn(22, 46)
-                    val holeCenterY = (rect.top + rect.bottom) / 2
-                    val alignedTopY = (holeCenterY - pillHeightPx / 2 + userOffsetPx).coerceAtLeast(0)
-                    return alignedTopY to holeWidthDp
+                if (cutout != null) {
+                    // 优先使用 Android 12+ cutoutPath 获取前置镜头物理圆孔的紧致边界（不再从 y=0 误算中心）
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val path = cutout.cutoutPath
+                        if (path != null && !path.isEmpty) {
+                            val bounds = RectF()
+                            path.computeBounds(bounds, true)
+                            if (bounds.height() > 0f && bounds.width() > 0f) {
+                                return CutoutGeometryCalculator.calculate(
+                                    lensTopPx = bounds.top,
+                                    lensBottomPx = bounds.bottom,
+                                    lensWidthPx = bounds.width(),
+                                    density = density,
+                                    userOffsetDp = userOffsetDp
+                                )
+                            }
+                        }
+                    }
+
+                    // 兜底：若系统未返回 cutoutPath，挖孔通常位于 boundingRectTop 的偏底部（直径约 22dp）
+                    val rect = cutout.boundingRectTop
+                    if (rect.height() > 0) {
+                        val estDiameterPx = (22f * density).coerceAtMost(rect.height().toFloat())
+                        val estBottom = rect.bottom.toFloat() - 2f * density
+                        val estTop = (estBottom - estDiameterPx).coerceAtLeast(rect.top.toFloat())
+                        val estWidth = rect.width().toFloat().coerceIn(20f * density, 38f * density)
+                        return CutoutGeometryCalculator.calculate(
+                            lensTopPx = estTop,
+                            lensBottomPx = estBottom,
+                            lensWidthPx = estWidth,
+                            density = density,
+                            userOffsetDp = userOffsetDp
+                        )
+                    }
                 }
+
                 val statusTop = metrics?.windowInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())?.top ?: 0
                 if (statusTop > 0) {
-                    val alignedTopY = ((statusTop - pillHeightPx) / 2 + userOffsetPx).coerceAtLeast(0)
-                    return alignedTopY to 28
+                    val estDiameter = 22f * density
+                    val centerY = statusTop * 0.56f
+                    return CutoutGeometryCalculator.calculate(
+                        lensTopPx = centerY - estDiameter / 2f,
+                        lensBottomPx = centerY + estDiameter / 2f,
+                        lensWidthPx = 24f * density,
+                        density = density,
+                        userOffsetDp = userOffsetDp
+                    )
                 }
             } catch (_: Exception) {
             }
         }
-        return ((10f * density).toInt() + userOffsetPx).coerceAtLeast(0) to 28
+        return CutoutGeometryCalculator.calculate(
+            lensTopPx = 12f * density,
+            lensBottomPx = 34f * density,
+            lensWidthPx = 24f * density,
+            density = density,
+            userOffsetDp = userOffsetDp
+        )
     }
 
     private fun promoteForeground(title: String) {
@@ -221,11 +308,41 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         }
     }
 
-    private fun showOrUpdateOverlay(initiallyExpanded: Boolean) {
-        val (topY, holeW) = computeCutoutMetrics()
-        cutoutWidthDp = holeW
+    private fun computeWindowSize(expanded: Boolean): Pair<Int, Int> {
+        val density = resources.displayMetrics.density
+        return if (expanded) {
+            val h = ((placement.expandedTopClearanceDp + 188) * density).toInt()
+            WindowManager.LayoutParams.MATCH_PARENT to h
+        } else {
+            val compactW = ((maxOf(placement.holeWidthDp + 162, 204) + 24) * density).toInt()
+            val compactH = ((maxOf(placement.holeHeightDp + 6, 32) + 20) * density).toInt()
+            compactW to compactH
+        }
+    }
 
-        if (overlayView != null) {
+    private fun computeWindowFlags(expanded: Boolean): Int {
+        val base = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        return if (expanded) {
+            base or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+        } else {
+            base
+        }
+    }
+
+    private fun showOrUpdateOverlay(initiallyExpanded: Boolean) {
+        val measured = measureCutoutPlacement()
+        placement = measured
+
+        if (rootContainer != null) {
+            windowParams?.let { params ->
+                params.y = measured.windowTopY
+                try {
+                    windowManager?.updateViewLayout(rootContainer, params)
+                } catch (_: Exception) {
+                }
+            }
             setExpandedSmooth(initiallyExpanded)
             return
         }
@@ -233,15 +350,12 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
-        val density = resources.displayMetrics.density
-        val initialW = if (initiallyExpanded) WindowManager.LayoutParams.MATCH_PARENT else (224 * density).toInt()
-        val initialH = if (initiallyExpanded) (200 * density).toInt() else (46 * density).toInt()
+        val (initW, initH) = computeWindowSize(initiallyExpanded)
 
         val composeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@DynamicIslandOverlayService)
             setViewTreeSavedStateRegistryOwner(this@DynamicIslandOverlayService)
             setContent {
-                // 临期倒计时每秒更新第一张卡片剩余时间，归零自动平滑展开
                 LaunchedEffect(primaryDueMillis, isPreAlertMode) {
                     if (isPreAlertMode) {
                         while (true) {
@@ -271,16 +385,16 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                 }
 
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.TopCenter
                 ) {
                     DynamicIslandCapsule(
                         tasks = taskCards,
                         currentIndex = currentIndex,
                         expanded = isExpanded,
-                        cutoutHoleWidthDp = cutoutWidthDp.dp,
+                        cutoutHoleWidthDp = placement.holeWidthDp.dp,
+                        cutoutHoleHeightDp = placement.holeHeightDp.dp,
+                        cutoutClearanceTopDp = placement.expandedTopClearanceDp.dp,
                         onToggleExpand = {
                             setExpandedSmooth(!isExpanded)
                             scheduleAutoCollapse()
@@ -311,17 +425,37 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
             }
         }
 
+        // 外层容器监听点击屏幕外部（ACTION_OUTSIDE）自动收起展开态灵动岛
+        val container = object : FrameLayout(this) {
+            override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+                if (ev?.action == MotionEvent.ACTION_OUTSIDE && isExpanded) {
+                    setExpandedSmooth(false)
+                    scheduleAutoCollapse()
+                    return false
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+        }.apply {
+            setViewTreeLifecycleOwner(this@DynamicIslandOverlayService)
+            setViewTreeSavedStateRegistryOwner(this@DynamicIslandOverlayService)
+            addView(
+                composeView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+
         val params = WindowManager.LayoutParams(
-            initialW,
-            initialH,
+            initW,
+            initH,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            computeWindowFlags(initiallyExpanded),
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = topY
+            y = measured.windowTopY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
@@ -329,10 +463,9 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         }
 
         try {
-            windowManager?.addView(composeView, params)
-            overlayView = composeView
+            windowManager?.addView(container, params)
+            rootContainer = container
             windowParams = params
-            // 从紧凑胶囊丝滑弹开到展开态（保证入场 120Hz 弹性动画！）
             isExpanded = false
             if (initiallyExpanded) {
                 serviceScope.launch {
@@ -345,20 +478,16 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
         }
     }
 
-    /**
-     * 无卡顿窗口缩放：
-     * - 展开时先一次性放大透明宿主窗口，再由 Compose 以 120Hz 弹簧展开卡片
-     * - 收起时先由 Compose 弹簧收回胶囊，300ms 动画落定后再缩小宿主窗口释放状态栏触控区
-     */
     private fun setExpandedSmooth(expand: Boolean) {
         shrinkWindowJob?.cancel()
-        val view = overlayView ?: return
+        val view = rootContainer ?: return
         val params = windowParams ?: return
-        val density = resources.displayMetrics.density
 
         if (expand) {
-            params.width = WindowManager.LayoutParams.MATCH_PARENT
-            params.height = (200 * density).toInt()
+            val (w, h) = computeWindowSize(true)
+            params.width = w
+            params.height = h
+            params.flags = computeWindowFlags(true)
             try {
                 windowManager?.updateViewLayout(view, params)
             } catch (_: Exception) {
@@ -368,10 +497,13 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
             isExpanded = false
             shrinkWindowJob = serviceScope.launch {
                 delay(320L)
-                val v = overlayView ?: return@launch
+                if (isExpanded) return@launch
+                val v = rootContainer ?: return@launch
                 val p = windowParams ?: return@launch
-                p.width = (224 * density).toInt()
-                p.height = (46 * density).toInt()
+                val (w, h) = computeWindowSize(false)
+                p.width = w
+                p.height = h
+                p.flags = computeWindowFlags(false)
                 try {
                     windowManager?.updateViewLayout(v, p)
                 } catch (_: Exception) {
@@ -400,7 +532,7 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
                 setExpandedSmooth(false)
             }
             if (!isPreAlertMode) {
-                delay(35_000L)
+                delay(40_000L)
                 dismissAndStop()
             }
         }
@@ -414,13 +546,13 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
     private fun dismissAndStop() {
         autoDismissJob?.cancel()
         shrinkWindowJob?.cancel()
-        overlayView?.let { view ->
+        rootContainer?.let { view ->
             try {
                 windowManager?.removeViewImmediate(view)
             } catch (_: Exception) {
             }
         }
-        overlayView = null
+        rootContainer = null
         windowParams = null
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -432,13 +564,13 @@ class DynamicIslandOverlayService : Service(), LifecycleOwner, SavedStateRegistr
     override fun onDestroy() {
         autoDismissJob?.cancel()
         shrinkWindowJob?.cancel()
-        overlayView?.let { view ->
+        rootContainer?.let { view ->
             try {
                 windowManager?.removeViewImmediate(view)
             } catch (_: Exception) {
             }
         }
-        overlayView = null
+        rootContainer = null
         windowParams = null
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)

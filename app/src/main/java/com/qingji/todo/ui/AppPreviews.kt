@@ -238,44 +238,69 @@ fun DynamicIslandAndLockScreenPreview() {
                 )
 
                 Text(
-                    text = "原生挖孔比例（32dp 高）· 左右滑切待办 / 中间覆盖镜头",
+                    text = "紧凑态避让检查（虚线圆模拟物理前置摄像头）",
                     color = Color(0xFFB7C6E6),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                DynamicIslandCapsule(
-                    tasks = previewTasks,
-                    currentIndex = 1,
-                    expanded = false,
-                    cutoutHoleWidthDp = 28.dp,
-                    onToggleExpand = {},
-                    onSelectIndex = {},
-                    onComplete = {},
-                    onSnooze = {},
-                    onDismiss = {}
-                )
+                Box(contentAlignment = Alignment.TopCenter) {
+                    DynamicIslandCapsule(
+                        tasks = previewTasks,
+                        currentIndex = 1,
+                        expanded = false,
+                        cutoutHoleWidthDp = 26.dp,
+                        cutoutHoleHeightDp = 22.dp,
+                        cutoutClearanceTopDp = 34.dp,
+                        onToggleExpand = {},
+                        onSelectIndex = {},
+                        onComplete = {},
+                        onSnooze = {},
+                        onDismiss = {}
+                    )
+                    // 模拟物理前置镜头位置（用于视觉自检确认不压文字/图标）
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color(0x6600E5FF), CircleShape)
+                            .background(Color(0x2200E5FF))
+                    )
+                }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
-                    text = "120Hz 弹性展开卡片 · 左右滑动翻页 / 上滑收起",
+                    text = "展开态避让检查（顶部纯黑区完整避让摄像头 + 底部页码点）",
                     color = Color(0xFFB7C6E6),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                DynamicIslandCapsule(
-                    tasks = previewTasks,
-                    currentIndex = 0,
-                    expanded = true,
-                    cutoutHoleWidthDp = 28.dp,
-                    onToggleExpand = {},
-                    onSelectIndex = {},
-                    onComplete = {},
-                    onSnooze = {},
-                    onDismiss = {}
-                )
+                Box(contentAlignment = Alignment.TopCenter) {
+                    DynamicIslandCapsule(
+                        tasks = previewTasks,
+                        currentIndex = 0,
+                        expanded = true,
+                        cutoutHoleWidthDp = 26.dp,
+                        cutoutHoleHeightDp = 22.dp,
+                        cutoutClearanceTopDp = 34.dp,
+                        onToggleExpand = {},
+                        onSelectIndex = {},
+                        onComplete = {},
+                        onSnooze = {},
+                        onDismiss = {}
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(22.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color(0x6600E5FF), CircleShape)
+                            .background(Color(0x2200E5FF))
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
