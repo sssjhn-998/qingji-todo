@@ -1,10 +1,12 @@
 package com.qingji.todo.lockscreen
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -57,8 +59,11 @@ import com.qingji.todo.data.TodoItem
 import com.qingji.todo.util.DateTimeUtil
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -73,10 +78,13 @@ class LockScreenOverlayController(
     private val savedStateOwner: SavedStateRegistryOwner
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val keyguardManager = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+    private val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var overlayView: FrameLayout? = null
+    private var unlockWatchJob: Job? = null
     private var pendingItems by mutableStateOf<List<TodoItem>>(emptyList())
 
     private inline fun runOnMain(crossinline block: () -> Unit) {
@@ -163,7 +171,48 @@ class LockScreenOverlayController(
             try {
                 windowManager.addView(container, params)
                 overlayView = container
+                if (powerManager.isInteractive) {
+                    startUnlockWatcher()
+                }
             } catch (_: Exception) {
+            }
+        }
+    }
+
+    /**
+     * 亮屏瞬间启动 25ms 高频锁屏态检测（仅在亮屏且卡片可见的几秒内运行，息屏或解锁立即停止，零额外耗电）：
+     * Android 的 ACTION_USER_PRESENT 广播通常比解锁动画慢 300~500ms，
+     * 直接检测 KeyguardManager.isKeyguardLocked 可在指纹/人脸解锁通过后的 25ms 内抢先移除卡片，彻底避免残留在桌面。
+     */
+    fun onScreenTurnedOn() {
+        runOnMain {
+            if (overlayView == null) return@runOnMain
+            if (!keyguardManager.isKeyguardLocked) {
+                hideOnMain()
+            } else {
+                startUnlockWatcher()
+            }
+        }
+    }
+
+    fun onScreenTurnedOff() {
+        unlockWatchJob?.cancel()
+        unlockWatchJob = null
+    }
+
+    private fun startUnlockWatcher() {
+        unlockWatchJob?.cancel()
+        unlockWatchJob = scope.launch {
+            while (isActive) {
+                if (!powerManager.isInteractive) {
+                    // 息屏后立即停止轮询，0 耗电
+                    break
+                }
+                if (!keyguardManager.isKeyguardLocked) {
+                    runOnMain { hideOnMain() }
+                    break
+                }
+                delay(25L)
             }
         }
     }
@@ -180,6 +229,8 @@ class LockScreenOverlayController(
     }
 
     private fun hideOnMain() {
+        unlockWatchJob?.cancel()
+        unlockWatchJob = null
         overlayView?.let { view ->
             try {
                 windowManager.removeViewImmediate(view)

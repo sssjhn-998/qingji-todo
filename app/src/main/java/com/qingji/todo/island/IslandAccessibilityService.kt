@@ -45,6 +45,16 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
                 lockScreenOverlay?.hide()
                 return
             }
+            if (action == Intent.ACTION_SCREEN_ON) {
+                val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                if (!km.isKeyguardLocked) {
+                    lockScreenOverlay?.hide()
+                    return
+                }
+                lockScreenOverlay?.onScreenTurnedOn()
+            } else if (action == Intent.ACTION_SCREEN_OFF) {
+                lockScreenOverlay?.onScreenTurnedOff()
+            }
             LockScreenTriggerCoordinator.onScreenEvent(this@IslandAccessibilityService, action)
         }
     }

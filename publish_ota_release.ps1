@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.2",
-    [int]$VersionCode = 17,
-    [string]$Notes = "1. 永久告别手动复制更新链接：OTA 引擎升级接入 jsDelivr 实时标签发现 API（data.jsdelivr.com），每次发布新版 0 秒直达最新不可变标签，彻底不受分支边缘缓存冷却影响`n2. 每次打开/返回 App 自动静默检查更新，发现新版直接在首页弹出苹果风升级卡片，一键自动下载、校验并拉起安装`n3. 自动自愈此前临时粘贴过的固定版本链接，永久保持自动更新",
+    [string]$Version = "1.5.3",
+    [int]$VersionCode = 18,
+    [string]$Notes = "1. 彻底消除「解锁瞬间锁屏待办延迟残留在桌面」：新增亮屏 25ms 高频解锁态检测（仅在亮屏锁屏几秒内运行，息屏即停零耗电），指纹/人脸解锁通过瞬间抢先于桌面动画 25ms 内移除小组件，告别 ACTION_USER_PRESENT 广播的 400ms 延迟`n2. 同步验证 v1.5.2 全自动实时 OTA：打开 App 无需再复制任何链接，自动弹窗提示一键更新",
     [switch]$SkipBuild
 )
 
