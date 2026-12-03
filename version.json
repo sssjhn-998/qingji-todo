@@ -1,0 +1,8 @@
+{
+    "versionCode":  19,
+    "versionName":  "1.5.4",
+    "releaseNotes":  "1. 正式启用 GitHub Pages 零延迟 OTA 永久源（sssjhn-998.github.io/qingji-todo/version.json）+ 多源最高版本择优：每次发布新版约 15 秒全球同步，打开 App 自动弹窗一键更新，彻底终结边缘缓存延迟\n2. 包含全部近期升级：锁屏 OriginOS 液态毛玻璃小组件 + 解锁 25ms 零残留 + 灵动岛顶层覆盖挖孔与零偏移收起 + 苹果风一体化日历滚轮时间选择器",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.4/qingji-todo-v1.5.4.apk",
+    "sha256":  "bcf3e4b28b1d0aaa34649e5f52c3cfa90111e00fef2ec1717fa12f546ec4081b",
+    "forceUpdate":  false
+}
