@@ -1,0 +1,8 @@
+﻿{
+    "versionCode":  10,
+    "versionName":  "1.4.5",
+    "releaseNotes":  "1. 彻底解决灵动岛「左右滑动外壳位移」：移除外壳一切位移/拖拽修饰，黑壳 100% 锁死前置摄像头中心，仅内部任务卡片丝滑翻页\n2. 彻底解决「只能开合两次后失灵」：重写 Android 原生 FrameLayout.dispatchTouchEvent 手势分发器并固定 WindowManager 窗口标志，任意次数点击展开/收起与左右切页始终灵敏\n3. 全新苹果风「锁屏小组件卡片」：自定义 RemoteViews 卡片样式（蓝字「提醒事项」+ 总数 + 逾期胶囊 + 右上角蓝色 + 快记），支持在锁屏直接逐条点圆圈勾选最多 4 项待办",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.4.5/qingji-todo-v1.4.5.apk",
+    "sha256":  "2b9bf67e2c4a3e01854a7ba80c9a55cc0b34ee0716015c507d01abb07e924ef0",
+    "forceUpdate":  false
+}
