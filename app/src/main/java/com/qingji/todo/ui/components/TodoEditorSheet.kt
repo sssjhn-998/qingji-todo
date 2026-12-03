@@ -291,7 +291,7 @@ fun TodoEditorSheet(
                             modifier = Modifier.size(16.dp)
                         )
                     },
-                    label = { Text("自定义") }
+                    label = { Text("选日期时间") }
                 )
             }
 
@@ -311,7 +311,14 @@ fun TodoEditorSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showCustomPicker = true }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Alarm,
                                     contentDescription = null,
@@ -324,6 +331,12 @@ fun TodoEditorSheet(
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "修改 ›",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             TextButton(

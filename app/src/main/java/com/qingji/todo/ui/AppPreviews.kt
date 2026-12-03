@@ -47,6 +47,7 @@ import com.qingji.todo.island.DynamicIslandCapsule
 import com.qingji.todo.island.IslandTaskCard
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
+import com.qingji.todo.ui.components.AppleDateTimePickerContent
 import com.qingji.todo.ui.components.OriginOsGuideContent
 import com.qingji.todo.ui.theme.AppleBlueDark
 import com.qingji.todo.ui.theme.AppleRed
@@ -268,6 +269,7 @@ fun DynamicIslandAndLockScreenPreview() {
                     currentIndex = 1,
                     expanded = false,
                     slideDirection = 1,
+                    wrapCameraHole = false,
                     onComplete = {},
                     onSnooze = {},
                     onDismiss = {}
@@ -276,21 +278,35 @@ fun DynamicIslandAndLockScreenPreview() {
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "展开态卡片（居中向下展开，左右滑仅内容翻页）",
+                    text = "无障碍顶层包裹挖孔展开态（顶部纯黑避让摄像头）",
                     color = Color(0xFFB7C6E6),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                DynamicIslandCapsule(
-                    tasks = previewTasks,
-                    currentIndex = 0,
-                    expanded = true,
-                    slideDirection = 1,
-                    onComplete = {},
-                    onSnooze = {},
-                    onDismiss = {}
-                )
+                Box(contentAlignment = Alignment.TopCenter) {
+                    DynamicIslandCapsule(
+                        tasks = previewTasks,
+                        currentIndex = 0,
+                        expanded = true,
+                        slideDirection = 1,
+                        wrapCameraHole = true,
+                        cutoutHoleWidthDp = 24.dp,
+                        cutoutHoleHeightDp = 22.dp,
+                        cutoutClearanceTopDp = 32.dp,
+                        onComplete = {},
+                        onSnooze = {},
+                        onDismiss = {}
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, Color(0x6600E5FF), CircleShape)
+                            .background(Color(0x2200E5FF))
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
@@ -554,6 +570,33 @@ fun OriginOsGuidePreview() {
                     onTestOtaPush = {}
                 )
             }
+        }
+    }
+}
+
+@Preview(
+    name = "苹果风一体化日期与滚轮时间选择器 · 浅色",
+    widthDp = 412,
+    heightDp = 620
+)
+@Preview(
+    name = "苹果风一体化日期与滚轮时间选择器 · 深色",
+    widthDp = 412,
+    heightDp = 620,
+    uiMode = Configuration.UI_MODE_NIGHT_YES
+)
+@Composable
+fun AppleDateTimePickerPreview() {
+    QingJiTheme {
+        Surface(
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            AppleDateTimePickerContent(
+                initialMillis = DateTimeUtil.tomorrowAt(9, 30),
+                onDismiss = {},
+                onConfirm = {}
+            )
         }
     }
 }

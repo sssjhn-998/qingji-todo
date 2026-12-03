@@ -317,7 +317,7 @@ internal fun QuickAddOverlay(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        label = { Text("自定义") }
+                        label = { Text("选日期时间") }
                     )
                 }
 

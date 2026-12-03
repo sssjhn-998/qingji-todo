@@ -313,7 +313,7 @@ fun OriginOsGuideContent(
                         }
                     }
 
-                    // 挖孔垂直位置微调（已默认自动读取系统 DisplayCutout 对齐）
+                    // 悬浮 / 挖孔垂直微调
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -322,7 +322,11 @@ fun OriginOsGuideContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "悬浮高度微调：${if (status.islandTopOffsetDp == 0) "状态栏下方" else "${status.islandTopOffsetDp}dp"}",
+                            text = if (status.islandAccessibilityGranted) {
+                                "挖孔高度微调：${if (status.islandTopOffsetDp == 0) "贴合挖孔" else "${status.islandTopOffsetDp}dp"}"
+                            } else {
+                                "悬浮高度微调：${if (status.islandTopOffsetDp == 0) "状态栏下方" else "${status.islandTopOffsetDp}dp"}"
+                            },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -351,6 +355,21 @@ fun OriginOsGuideContent(
                         }
                     }
                 }
+
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.PictureInPictureAlt,
+                    iconBg = if (status.islandAccessibilityGranted) green else Color(0xFF5856D6),
+                    title = "灵动岛最高层级置顶（覆盖挖孔）",
+                    subtitle = if (status.islandAccessibilityGranted) {
+                        "已启用无障碍顶层图层：绘制在状态栏之上并贴合前置镜头"
+                    } else {
+                        "开启无障碍顶层图层可越过状态栏包裹挖孔（零隐私读取；若灰显请先点应用详情右上角允许受限设置）"
+                    },
+                    statusText = if (status.islandAccessibilityGranted) "已置顶" else "去开启",
+                    statusColor = if (status.islandAccessibilityGranted) green else blue,
+                    onClick = { onLaunchSettingCheck(CheckableSetting.ISLAND_ACCESSIBILITY) }
+                )
 
                 InsetDivider()
                 Row(

@@ -1,6 +1,7 @@
 package com.qingji.todo
 
 import com.qingji.todo.data.RepeatRule
+import com.qingji.todo.island.CutoutGeometryCalculator
 import com.qingji.todo.island.IslandGestureClassifier
 import com.qingji.todo.island.IslandGestureResult
 import com.qingji.todo.island.IslandPlacementCalculator
@@ -14,8 +15,24 @@ import org.junit.Test
 class IslandAndOtaTest {
 
     @Test
-    fun islandPlacementSitsStrictlyBelowStatusBarAndCutout() {
-        // 模拟 vivo X300 状态栏高 126px (42dp), 挖孔安全区 114px (38dp), density=3.0
+    fun topLayerCutoutGeometryWrapsCameraLensAndClearsExpandedContent() {
+        // 无障碍顶层模式（TYPE_ACCESSIBILITY_OVERLAY）：包裹 vivo X300 物理挖孔 y=36..102px
+        val placement = CutoutGeometryCalculator.calculate(
+            lensTopPx = 36f,
+            lensBottomPx = 102f,
+            lensWidthPx = 72f,
+            density = 3f,
+            userOffsetDp = 0
+        )
+        assertEquals(21, placement.windowTopY)
+        assertEquals(24, placement.holeWidthDp)
+        assertEquals(22, placement.holeHeightDp)
+        assertTrue("Expanded top clearance must stay below camera lens", placement.expandedTopClearanceDp >= 33)
+    }
+
+    @Test
+    fun fallbackIslandPlacementSitsStrictlyBelowStatusBarAndCutout() {
+        // 普通悬浮窗回退模式：确保位于状态栏正下方 4dp，绝不被遮挡
         val placement = IslandPlacementCalculator.calculateBelowStatusBar(
             statusBarTopPx = 126,
             cutoutSafeTopPx = 114,
@@ -23,9 +40,8 @@ class IslandAndOtaTest {
             userOffsetDp = 0
         )
         assertEquals(126, placement.safeTopPx)
-        // 默认必须位于状态栏下方 4dp (126 + 12 = 138px)，绝不被状态栏遮挡或抢夺触控
         assertEquals(138, placement.windowTopY)
-        assertTrue("Island window must sit below status bar", placement.windowTopY > placement.safeTopPx)
+        assertTrue("Fallback island window must sit below status bar", placement.windowTopY > placement.safeTopPx)
     }
 
     @Test
@@ -64,10 +80,10 @@ class IslandAndOtaTest {
 
     @Test
     fun semverComparisonHandlesMultiDigitVersions() {
-        assertTrue(OtaUpdateManager.compareSemver("1.4.6", "1.4.5") > 0)
-        assertEquals(0, OtaUpdateManager.compareSemver("v1.4.6", "1.4.6"))
+        assertTrue(OtaUpdateManager.compareSemver("1.4.7", "1.4.6") > 0)
+        assertEquals(0, OtaUpdateManager.compareSemver("v1.4.7", "1.4.7"))
         assertTrue(OtaUpdateManager.compareSemver("1.10.0", "1.9.9") > 0)
-        assertTrue(OtaUpdateManager.compareSemver("1.4.2", "1.4.6") < 0)
+        assertTrue(OtaUpdateManager.compareSemver("1.4.2", "1.4.7") < 0)
     }
 
     @Test

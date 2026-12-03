@@ -58,7 +58,7 @@
             android:taskAffinity=""
             android:theme="@style/Theme.QingJiTodo.LockScreenWidget" />
 
-        <!-- 桌面顶部苹果风格灵动岛到时提示悬浮服务 -->
+        <!-- 桌面顶部苹果风格灵动岛到时提示悬浮服务（未开无障碍时的安全回退） -->
         <service
             android:name=".island.DynamicIslandOverlayService"
             android:exported="false"
@@ -66,6 +66,20 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Display floating Dynamic Island due-time reminder capsule for scheduled to-do alerts" />
+        </service>
+
+        <!-- 无障碍顶层图层服务：仅用于 TYPE_ACCESSIBILITY_OVERLAY 置顶状态栏之上覆盖前置挖孔，不读取任何屏幕内容 -->
+        <service
+            android:name=".island.IslandAccessibilityService"
+            android:exported="true"
+            android:label="@string/accessibility_island_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/island_accessibility_config" />
         </service>
 
         <!-- 锁屏小组件亮屏监听守护服务 -->
