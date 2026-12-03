@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">轻记待办</string>
+    <string name="widget_name">轻记待办卡片</string>
+    <string name="widget_description">适配 OriginOS 圆角卡片，支持桌面直接勾选完成与一键快速新建待办，可自由缩放为 4×2 或 4×4。</string>
+</resources>
