@@ -1,0 +1,8 @@
+{
+    "versionCode":  15,
+    "versionName":  "1.5.0",
+    "releaseNotes":  "1. 彻底修复「任务到时间没有弹出灵动岛」：修复 ReminderReceiver 在 IO 后台线程直接调用无障碍灵动岛引发的跨线程异常，全部窗口操作强制切回 Android 主线程执行\n2. 彻底修复「滑动删除后残留红色删除条且关不掉」：为列表每一行绑定唯一 key(item.id)、修复 Settled 状态回弹并自动复原撤销项\n3. 升级「退出软件后 100% 稳定显示的真·锁屏悬浮小组件」：利用无障碍顶层图层直接将苹果风毛玻璃待办小组件浮现在原生锁屏时钟下方（绕过 OriginOS 后台弹窗拦截、不挡指纹、解锁毫秒级消失）\n4. 优化时间选择器：打开时默认定位到「当前日期与当前时间」",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.0/qingji-todo-v1.5.0.apk",
+    "sha256":  "a6856b2493862497c1c49df7a5290b3db344872e22ac608682a756e0ab601f89",
+    "forceUpdate":  false
+}
