@@ -1,0 +1,8 @@
+{
+    "versionCode":  16,
+    "versionName":  "1.5.1",
+    "releaseNotes":  "1. 全新 OriginOS / iOS 18「液态毛玻璃」锁屏待办小组件：抛弃厚重黑框，改用与 vivo 原生锁屏天气/日出挂件同款的通透玻璃渐变、顶部高光细描边、纯白微阴影文字与圆润时间胶囊\n2. 精准下移定位至屏幕 39% 高度，完整避开锁屏天气/日出小组件底边并远离底部超声波指纹\n3. 顶层小组件生效时自动屏蔽重复的「轻记待办 · 1个通知」灰条，锁屏界面极简通透",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.1/qingji-todo-v1.5.1.apk",
+    "sha256":  "7acf7e5222451cc39e49095707e72435dbd759b9b07cf5cbb77198376ba83c42",
+    "forceUpdate":  false
+}
