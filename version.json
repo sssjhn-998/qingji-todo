@@ -1,0 +1,8 @@
+{
+  "versionCode": 9,
+  "versionName": "1.4.4",
+  "releaseNotes": "1. 彻底修复灵动岛摄像头避让：改用 Android DisplayCutout.cutoutPath 物理圆孔边界，紧凑态左右避让镜头、展开态顶部预留纯黑镜头区\n2. 彻底修复「缩小一次后点不开」：重写统一手势引擎（awaitEachGesture + rememberUpdatedState）并扩大紧凑态隐形触控区至 46dp\n3. 彻底修复「左右滑动位置偏移」：外壳锁死挖孔中心且在 finally 中强制归零，仅内部任务内容丝滑翻页；新增点击屏幕外部自动收起",
+  "apkUrl": "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.4.4/qingji-todo-v1.4.4.apk",
+  "sha256": "20547db3d542d3782eb3df1fdc241768ac6720d95461d08dc8099bb7b35fc040",
+  "forceUpdate": false
+}
