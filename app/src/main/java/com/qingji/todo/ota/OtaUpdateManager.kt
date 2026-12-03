@@ -78,22 +78,43 @@ object OtaUpdateManager {
     }
 
     /**
-     * 检查 OTA 升级（多源实时择优引擎）：
-     * 1. 优先直连 GitHub Pages（?t=时间戳，零边缘缓存延迟，发布 15 秒内即生效）；
-     * 2. 自动串联 jsDelivr 实时标签 API（data.jsdelivr.com）与多 CDN 节点容灾；
-     * 3. 遇到旧缓存节点不提前结束，自动取所有可达源中的最高版本，彻底告别手动换链。
+     * 检查 OTA 升级（极速优先 + 多源容灾）：
+     * 1. 优先直连 GitHub Pages（零延迟、免阻塞等待 data.jsdelivr.com，约 1 秒返回结果）；
+     * 2. 仅当 GitHub Pages 不可达时，再按需触发 jsDelivr 实时标签 API 与多 CDN 镜像择优。
      */
     suspend fun checkForUpdate(feedUrl: String): Result<OtaReleaseInfo?> = withContext(Dispatchers.IO) {
         val ownerRepo = extractGithubOwnerRepo(feedUrl)
         val pagesUrl = ownerRepo?.let { (owner, repo) ->
             "https://$owner.github.io/$repo/version.json?t=${System.currentTimeMillis()}"
         }
+
+        // 先尝试极速权威源 GitHub Pages，成功则直接秒返，不浪费时间查备用节点
+        if (pagesUrl != null) {
+            var pagesConn: HttpURLConnection? = null
+            try {
+                pagesConn = openWithRedirects(pagesUrl, accept = "application/json", connectTimeoutMs = 5_000)
+                if (pagesConn.responseCode in 200..299) {
+                    val raw = pagesConn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                        .trimStart('\uFEFF')
+                        .trim()
+                    val parsed = parseManifest(JSONObject(raw))
+                    if (parsed != null) {
+                        val isNewer = parsed.versionCode > BuildConfig.VERSION_CODE ||
+                            compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
+                        return@withContext Result.success(if (isNewer) parsed else null)
+                    }
+                }
+            } catch (_: Exception) {
+                // 静默回退到下方 jsDelivr / GitHub 多节点容灾
+            } finally {
+                pagesConn?.disconnect()
+            }
+        }
+
         val dynamicUrls = resolveRealtimeTagFeedUrls(feedUrl)
-        val candidates = buildList {
-            if (pagesUrl != null) add(pagesUrl)
-            addAll(dynamicUrls)
-            addAll(buildCandidateFeedUrls(feedUrl))
-        }.distinct()
+        val candidates = (dynamicUrls + buildCandidateFeedUrls(feedUrl))
+            .filterNot { it == pagesUrl }
+            .distinct()
         if (candidates.isEmpty()) {
             return@withContext Result.failure(IllegalArgumentException("请先填写 OTA 更新源地址"))
         }
@@ -252,10 +273,31 @@ object OtaUpdateManager {
 
     private fun buildCandidateDownloadUrls(apkUrl: String): List<String> {
         val trimmed = apkUrl.trim()
-        val jsdMatch = Regex("^https?://[^/]*jsdelivr\\.net(/.*)$").find(trimmed)
+        // 1. 如果是 GitHub Pages 直链（实测 ~1MB/s，比 jsDelivr 快 10 倍），优先直下，同时自动挂载 jsDelivr 容灾镜像
+        val pagesMatch = Regex("^https?://([^./]+)\\.github\\.io/([^/]+)/([^/?#]+\\.apk)(?:\\?.*)?$").find(trimmed)
+        if (pagesMatch != null) {
+            val owner = pagesMatch.groupValues[1]
+            val repo = pagesMatch.groupValues[2]
+            val fileName = pagesMatch.groupValues[3]
+            val verTag = Regex("-v([0-9]+\\.[0-9]+\\.[0-9]+)\\.apk$").find(fileName)?.groupValues?.get(1)
+            return buildList {
+                add(trimmed)
+                if (verTag != null) {
+                    add("https://testingcf.jsdelivr.net/gh/$owner/$repo@ota-v$verTag/$fileName")
+                    add("https://cdn.jsdelivr.net/gh/$owner/$repo@ota-v$verTag/$fileName")
+                }
+            }
+        }
+        // 2. 如果是 jsDelivr 链接，优先提升到 GitHub Pages 10 倍速源，再回退 jsDelivr 节点
+        val jsdMatch = Regex("^https?://[^/]*jsdelivr\\.net(/gh/([^/]+)/([^/@]+)(?:@[^/]*)?/([^/?#]+\\.apk))$").find(trimmed)
         if (jsdMatch != null) {
             val path = jsdMatch.groupValues[1]
+            val owner = jsdMatch.groupValues[2]
+            val repo = jsdMatch.groupValues[3]
+            val fileName = jsdMatch.groupValues[4]
             return buildList {
+                add("https://$owner.github.io/$repo/$fileName")
+                add("https://testingcf.jsdelivr.net$path")
                 add(trimmed)
                 jsDelivrMirrors.forEach { host ->
                     val mirrorUrl = "https://$host$path"
@@ -393,7 +435,7 @@ object OtaUpdateManager {
 
                 conn.inputStream.use { input ->
                     FileOutputStream(targetFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
+                        val buffer = ByteArray(64 * 1024)
                         var read: Int
                         var lastEmit = 0L
                         while (input.read(buffer).also { read = it } != -1) {

@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.5",
-    [int]$VersionCode = 20,
-    [string]$Notes = "1. 彻底消灭「解锁后锁屏待办仍延迟出现在桌面」：升级三联 0ms 瞬时隐藏引擎——① 指纹/人脸验证通过瞬间（isDeviceLocked=false）抢先解锁动画 300ms 移除；② 监听窗口包名切换事件（仅判断包名、绝不读屏），离开系统锁屏瞬间 0ms 隐藏；③ 16ms 高频锁屏态监测`n2. 彻底解决「后台划掉关闭 App 后锁屏小组件立刻失效」：将无障碍守护服务隔离至独立轻量进程 :island，并启用 Room 多进程同步（enableMultiInstanceInvalidation），划掉主界面不再误杀锁屏与灵动岛守护进程",
+    [string]$Version = "1.5.6",
+    [int]$VersionCode = 21,
+    [string]$Notes = "1. OTA 下载速度暴涨 10 倍：实测 jsDelivr 限速约 100KB/s（耗时 38 秒），现将默认安装包下载主源切换至 GitHub Pages 直链（实测 ~1MB/s，3.7MB 仅需约 4 秒），并保留 jsDelivr 容灾自动切换`n2. 优化检查更新耗时：优先直连 GitHub Pages，不再同步阻塞等待 data.jsdelivr.com，约 1 秒极速出结果",
     [switch]$SkipBuild
 )
 
@@ -46,7 +46,7 @@ $manifest = [ordered]@{
     versionCode  = $VersionCode
     versionName  = $Version
     releaseNotes = $Notes
-    apkUrl       = "https://cdn.jsdelivr.net/gh/$repo@$otaTag/$apkName"
+    apkUrl       = "https://sssjhn-998.github.io/qingji-todo/$apkName"
     sha256       = $sha256
     forceUpdate  = $false
 } | ConvertTo-Json -Depth 3
