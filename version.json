@@ -1,0 +1,8 @@
+{
+    "versionCode":  17,
+    "versionName":  "1.5.2",
+    "releaseNotes":  "1. 永久告别手动复制更新链接：OTA 引擎升级接入 jsDelivr 实时标签发现 API（data.jsdelivr.com），每次发布新版 0 秒直达最新不可变标签，彻底不受分支边缘缓存冷却影响\n2. 每次打开/返回 App 自动静默检查更新，发现新版直接在首页弹出苹果风升级卡片，一键自动下载、校验并拉起安装\n3. 自动自愈此前临时粘贴过的固定版本链接，永久保持自动更新",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.5.2/qingji-todo-v1.5.2.apk",
+    "sha256":  "73f10254b48aee804cf96f69394f10c0a2a97ea6488eba221a9e26ba0b2f2cd3",
+    "forceUpdate":  false
+}
