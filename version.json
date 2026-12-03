@@ -1,0 +1,8 @@
+﻿{
+    "versionCode":  14,
+    "versionName":  "1.4.9",
+    "releaseNotes":  "1. 彻底根治「灵动岛缩小后出现左右滑动/跳动」：摒弃单窗口动态改宽，升级为「恒定宽紧凑窗 + 恒定宽展开窗」同坐标像素级交接并关闭系统窗口动画（windowAnimations=0），收起改用临界阻尼、紧凑态宽度永久恒定且切页改为纯净淡入淡出\n2. 包含 v1.4.8 全部能力：无障碍顶层置顶覆盖挖孔 + 划掉后台锁屏小组件永不掉线 + 苹果风一体化日历与滚轮时间选择器",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.4.9/qingji-todo-v1.4.9.apk",
+    "sha256":  "12a26bf1d2aa466bd947bf2d89b34ea089fb6e10f001e0c6d8a5a6e650a01fe4",
+    "forceUpdate":  false
+}
