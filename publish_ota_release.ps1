@@ -1,10 +1,12 @@
 ﻿param(
     [string]$Version = "1.4.3",
     [int]$VersionCode = 8,
-    [string]$Notes = "1. 灵动岛全面重构：自动对齐 vivo X300 挖孔中心、32dp 原生比例、120Hz 无卡顿弹簧动画与左右滑动切任务`n2. 修复 vivo 锁屏待办显示问题：升级高优静音锁屏通道并新增一键测试与通道直达`n3. OTA 升级全面接入国内高速 CDN（jsDelivr 多节点自动容灾），国内 Wi-Fi / 5G 免代理秒级直连升级"
+    [string]$Notes = "1. 灵动岛全面重构：自动对齐 vivo X300 挖孔中心、32dp 原生比例、120Hz 无卡顿弹簧动画与左右滑动切任务`n2. 修复 vivo 锁屏待办显示问题：升级高优静音锁屏通道并新增一键测试与通道直达`n3. OTA 升级全面接入国内高速 CDN（jsDelivr 多节点自动容灾），国内 Wi-Fi / 5G 免代理秒级直连升级",
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = 'Stop'
+$env:GIT_TERMINAL_PROMPT = '0'
 $gh = "$env:LOCALAPPDATA\Programs\gh\bin\gh.exe"
 if (-not (Test-Path $gh)) { $gh = "gh" }
 $repo = "sssjhn-998/qingji-todo"
@@ -12,9 +14,17 @@ $tag = "v$Version"
 $otaTag = "ota-v$Version"
 
 Set-Location $PSScriptRoot
-& "$PSScriptRoot\build_apk.ps1"
+& $gh auth setup-git
+$token = (& $gh auth token).Trim()
+if (-not $token) { throw "未检测到 GitHub 登录态，请先执行 gh auth login" }
+$authRemote = "https://x-access-token:${token}@github.com/$repo.git"
+
+if (-not $SkipBuild) {
+    & "$PSScriptRoot\build_apk.ps1"
+}
 
 $srcApk = Join-Path $PSScriptRoot "轻记待办-v$Version.apk"
+if (-not (Test-Path $srcApk)) { throw "未找到 $srcApk" }
 $apkName = "qingji-todo-v$Version.apk"
 $sha256 = (Get-FileHash -Algorithm SHA256 $srcApk).Hash.ToLower()
 
@@ -23,10 +33,10 @@ git add .
 $staged = git diff --cached --name-only
 if ($staged) {
     git commit -m "release: $tag with China multi-CDN OTA failover"
-    git push origin main
 }
+git push $authRemote main
 
-# 2. 使用临时工作目录更新独立的 ota 分支（仅存放 version.json 与最新版 APK，不污染 main 分支源码）
+# 2. 更新独立的 ota 分支（仅放 version.json 与新版 APK，支持国内 jsDelivr CDN 免代理直连）
 $tmpOta = Join-Path $env:TEMP "qingji_ota_branch"
 if (Test-Path $tmpOta) { Remove-Item -Recurse -Force $tmpOta }
 New-Item -ItemType Directory -Force -Path $tmpOta | Out-Null
@@ -46,13 +56,11 @@ Push-Location $tmpOta
 git init -b ota
 git config user.name "sssjhn-998"
 git config user.email "sssjhn-998@users.noreply.github.com"
-git remote add origin "https://github.com/$repo.git"
 git add version.json $apkName
 git commit -m "ota: publish $tag ($sha256)"
-& $gh auth setup-git
-git push -f origin ota
+git push -f $authRemote ota
 git tag -f $otaTag
-git push -f origin $otaTag
+git push -f $authRemote $otaTag
 Pop-Location
 Remove-Item -Recurse -Force $tmpOta
 
@@ -62,7 +70,7 @@ Copy-Item $srcApk $uploadApk -Force
 try { & $gh release delete $tag --repo $repo --yes *> $null } catch {}
 & $gh release create $tag $uploadApk --repo $repo --title "轻记待办 $tag" --notes $Notes
 
-# 4. 刷新 jsDelivr CDN 缓存使新版秒级生效
+# 4. 刷新 jsDelivr CDN 缓存
 curl.exe -s "https://purge.jsdelivr.net/gh/$repo@ota/version.json" | Out-Null
 
 Write-Host "OTA 与 GitHub Release $tag 发布完成！" -ForegroundColor Green
