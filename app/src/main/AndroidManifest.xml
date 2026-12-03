@@ -82,10 +82,11 @@
                 android:resource="@xml/island_accessibility_config" />
         </service>
 
-        <!-- 锁屏小组件亮屏监听守护服务 -->
+        <!-- 锁屏小组件亮屏监听守护服务（划掉后台不随任务销毁） -->
         <service
             android:name=".lockscreen.LockScreenWakeService"
             android:exported="false"
+            android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
@@ -136,6 +137,11 @@
         <!-- 通知栏/锁屏快捷操作（完成 / 推迟15分钟） -->
         <receiver
             android:name=".reminder.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- 划掉后台后自动恢复锁屏小组件监听 -->
+        <receiver
+            android:name=".lockscreen.LockScreenReviveReceiver"
             android:exported="false" />
 
         <!-- 重启、更新、跨日或时区变化后自动重建提醒并刷新桌面/锁屏卡片 -->

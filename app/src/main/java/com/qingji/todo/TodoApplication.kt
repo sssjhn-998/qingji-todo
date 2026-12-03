@@ -4,6 +4,7 @@ import android.app.Application
 import com.qingji.todo.data.TodoDatabase
 import com.qingji.todo.data.TodoRepository
 import com.qingji.todo.lockscreen.LockScreenTodoManager
+import com.qingji.todo.lockscreen.LockScreenWakeService
 import com.qingji.todo.ota.OtaCheckWorker
 import com.qingji.todo.ota.OtaUpdateManager
 import com.qingji.todo.reminder.ReminderScheduler
@@ -25,6 +26,7 @@ class TodoApplication : Application() {
         super.onCreate()
         ReminderScheduler.ensureNotificationChannel(this)
         LockScreenTodoManager.ensureChannel(this)
+        LockScreenWakeService.syncState(this)
         OtaUpdateManager.ensureChannel(this)
         OtaCheckWorker.schedulePeriodicCheck(this)
     }

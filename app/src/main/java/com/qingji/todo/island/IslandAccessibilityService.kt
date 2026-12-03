@@ -1,18 +1,23 @@
 package com.qingji.todo.island
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.provider.Settings
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
+import com.qingji.todo.lockscreen.LockScreenTriggerCoordinator
+import com.qingji.todo.lockscreen.LockScreenWakeService
 
 /**
  * 极简无障碍顶层图层服务：
@@ -25,6 +30,14 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     private val lifecycleRegistry = LifecycleRegistry(this)
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     private var controller: DynamicIslandHostController? = null
+    private var screenReceiverRegistered = false
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            LockScreenTriggerCoordinator.onScreenEvent(this@IslandAccessibilityService, action)
+        }
+    }
 
     override val lifecycle: Lifecycle
         get() = lifecycleRegistry
@@ -50,7 +63,22 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
             lifecycleOwner = this,
             savedStateOwner = this
         )
+        if (!screenReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+            }
+            ContextCompat.registerReceiver(
+                this,
+                screenReceiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            screenReceiverRegistered = true
+        }
         instance = this
+        // 无障碍接管后可停止冗余前台守护服务
+        LockScreenWakeService.syncState(this)
     }
 
     fun showTask(
@@ -80,13 +108,16 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        unregisterScreenReceiverSafely()
         if (instance === this) instance = null
         controller?.destroy()
         controller = null
+        LockScreenWakeService.syncState(this)
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
+        unregisterScreenReceiverSafely()
         if (instance === this) instance = null
         controller?.destroy()
         controller = null
@@ -94,6 +125,16 @@ class IslandAccessibilityService : AccessibilityService(), LifecycleOwner, Saved
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         super.onDestroy()
+    }
+
+    private fun unregisterScreenReceiverSafely() {
+        if (screenReceiverRegistered) {
+            try {
+                unregisterReceiver(screenReceiver)
+            } catch (_: Exception) {
+            }
+            screenReceiverRegistered = false
+        }
     }
 
     companion object {

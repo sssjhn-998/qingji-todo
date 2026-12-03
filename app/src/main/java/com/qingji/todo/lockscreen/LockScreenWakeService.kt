@@ -1,9 +1,10 @@
 package com.qingji.todo.lockscreen
 
-import android.app.KeyguardManager
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -12,56 +13,28 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.qingji.todo.R
-import com.qingji.todo.TodoApplication
 import com.qingji.todo.data.AppPreferences
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
+import com.qingji.todo.island.IslandAccessibilityService
 
 /**
- * 锁屏小组件唤醒守护服务：
- * - 零耗电动态监听 ACTION_SCREEN_OFF / ACTION_SCREEN_ON
- * - 熄屏瞬间静默附着 LockScreenWidgetActivity（showWhenLocked=true, turnScreenOn=false）
- * - 下一次按下电源键亮屏时，无需解锁、不依赖系统是否隐藏锁屏通知，立即呈现苹果风毛玻璃待办小组件
+ * 锁屏小组件唤醒守护服务（防划掉后台版）：
+ * - 当无障碍顶层服务（IslandAccessibilityService）已开启时，锁屏监听直接由系统托管的无障碍服务承接，
+ *   无需额外保活通知且彻底免疫划掉后台；
+ * - 未开启无障碍时，本服务以 stopWithTask=false 运行，并在 onTaskRemoved 时通过 AlarmManager 自动复活。
  */
 class LockScreenWakeService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var receiverRegistered = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val action = intent?.action ?: return
-            if (action != Intent.ACTION_SCREEN_OFF && action != Intent.ACTION_SCREEN_ON) return
-            if (!AppPreferences.isLockScreenTodoEnabled(this@LockScreenWakeService)) return
-
-            serviceScope.launch {
-                val app = application as TodoApplication
-                val allItems = app.repository.getAllSync()
-                val pending = allItems.filter { !it.isCompleted }
-
-                // 同步刷新系统锁屏通知卡片（双保险）
-                LockScreenTodoManager.refresh(this@LockScreenWakeService, allItems, forceRepush = false)
-
-                if (pending.isEmpty()) return@launch
-                if (!Settings.canDrawOverlays(this@LockScreenWakeService)) return@launch
-
-                if (action == Intent.ACTION_SCREEN_ON) {
-                    val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-                    if (!km.isKeyguardLocked) return@launch
-                }
-
-                try {
-                    startActivity(LockScreenWidgetActivity.createIntent(this@LockScreenWakeService, previewMode = false))
-                } catch (_: Exception) {
-                }
-            }
+            LockScreenTriggerCoordinator.onScreenEvent(this@LockScreenWakeService, action)
         }
     }
 
@@ -92,6 +65,14 @@ class LockScreenWakeService : Service() {
         return START_STICKY
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        // 用户从最近任务划掉 App 时，如未启用无障碍系统级托管，自动安排 1.2 秒后复活守护并补刷锁屏卡片
+        if (AppPreferences.isLockScreenTodoEnabled(this) && !IslandAccessibilityService.isEnabled(this)) {
+            scheduleRevive(this)
+        }
+    }
+
     override fun onDestroy() {
         if (receiverRegistered) {
             try {
@@ -100,7 +81,6 @@ class LockScreenWakeService : Service() {
             }
             receiverRegistered = false
         }
-        serviceScope.cancel()
         super.onDestroy()
     }
 
@@ -151,10 +131,16 @@ class LockScreenWakeService : Service() {
     companion object {
         private const val CHANNEL_ID = "qingji_lockscreen_wake_daemon"
         private const val FOREGROUND_ID = 9005
+        private const val REVIVE_REQ_CODE = 9006
 
         fun syncState(context: Context) {
             val appContext = context.applicationContext
-            if (AppPreferences.isLockScreenTodoEnabled(appContext) && Settings.canDrawOverlays(appContext)) {
+            // 如果无障碍顶层服务已在运行，则直接由系统级无障碍服务托管锁屏监听，不再需要额外常驻服务
+            val handledByAccessibility = IslandAccessibilityService.instance != null
+            if (AppPreferences.isLockScreenTodoEnabled(appContext) &&
+                Settings.canDrawOverlays(appContext) &&
+                !handledByAccessibility
+            ) {
                 try {
                     ContextCompat.startForegroundService(
                         appContext,
@@ -167,6 +153,21 @@ class LockScreenWakeService : Service() {
                     appContext.stopService(Intent(appContext, LockScreenWakeService::class.java))
                 } catch (_: Exception) {
                 }
+            }
+        }
+
+        private fun scheduleRevive(context: Context) {
+            try {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                val pi = PendingIntent.getBroadcast(
+                    context,
+                    REVIVE_REQ_CODE,
+                    Intent(context, LockScreenReviveReceiver::class.java),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val triggerAt = SystemClock.elapsedRealtime() + 1_200L
+                am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+            } catch (_: Exception) {
             }
         }
     }
