@@ -3,6 +3,7 @@ package com.qingji.todo.island
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -60,11 +61,10 @@ data class IslandTaskCard(
 )
 
 /**
- * 苹果 / OriginOS 风格极简灵动岛胶囊（v1.4.7 双模式自适应）：
- * - wrapCameraHole = true（无障碍顶层 TYPE_ACCESSIBILITY_OVERLAY）：绘制在状态栏之上，黑色胶囊直接包裹前置挖孔，
- *   紧凑态左右避让物理镜头，展开态顶部预留纯黑镜头区；
- * - wrapCameraHole = false（普通悬浮窗回退）：悬浮在状态栏安全区正下方 4dp，紧凑态直接展示标题摘要；
- * - 两种模式下外壳均 100% 居中锁死（无任何位移），左右滑动仅驱动内部任务内容切页。
+ * 苹果 / OriginOS 风格极简灵动岛胶囊（v1.4.9 零横向偏移稳态版）：
+ * - 紧凑态宽度严格恒定（不随任务条数增减跳变），收起弹簧采用临界阻尼（0.96f）无过冲回弹；
+ * - 配合双恒定尺寸窗口无缝交接，缩小前后绝不发生 SurfaceFlinger 缓冲横向滑移；
+ * - 紧凑态切页仅使用柔和淡入淡出（不横穿挖孔），展开态内部卡片优雅左右翻页、黑壳纹丝不动。
  */
 @Composable
 fun DynamicIslandCapsule(
@@ -84,10 +84,11 @@ fun DynamicIslandCapsule(
     val safeIndex = currentIndex.coerceIn(0, tasks.lastIndex)
     val showDots = tasks.size > 1
 
+    // 紧凑态宽度严格恒定，避免异步加载更多待办后产生任何宽度跳变
     val compactWidth = if (wrapCameraHole) {
         maxOf(cutoutHoleWidthDp + 168.dp, 206.dp)
     } else {
-        if (showDots) 232.dp else 214.dp
+        228.dp
     }
     val compactHeight = if (wrapCameraHole) {
         maxOf(cutoutHoleHeightDp + 6.dp, 32.dp)
@@ -102,19 +103,21 @@ fun DynamicIslandCapsule(
         if (showDots) 166.dp else 154.dp
     }
 
+    // 展开时微弹灵动，收起时近临界阻尼稳稳落位，杜绝收起后的任何左右晃动
+    val damping = if (expanded) 0.84f else 0.96f
     val animatedWidth by animateDpAsState(
         targetValue = if (expanded) expandedWidth else compactWidth,
-        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = damping, stiffness = 460f),
         label = "island_width"
     )
     val animatedHeight by animateDpAsState(
         targetValue = if (expanded) expandedHeight else compactHeight,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f),
+        animationSpec = spring(dampingRatio = damping, stiffness = 460f),
         label = "island_height"
     )
     val animatedRadius by animateDpAsState(
         targetValue = if (expanded) 28.dp else (compactHeight / 2f),
-        animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = damping, stiffness = 460f),
         label = "island_radius"
     )
 
@@ -132,14 +135,14 @@ fun DynamicIslandCapsule(
             shadowElevation = if (expanded) 16.dp else 6.dp
         ) {
             if (!expanded) {
+                // 紧凑态切页采用纯净淡入淡出，彻底杜绝内容或外壳在紧凑态出现左右滑动感
                 AnimatedContent(
                     targetState = safeIndex,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        (slideInHorizontally { w -> slideDirection * (w / 3) } + fadeIn())
-                            .togetherWith(slideOutHorizontally { w -> -slideDirection * (w / 3) } + fadeOut())
+                        fadeIn(tween(170)).togetherWith(fadeOut(tween(130)))
                     },
-                    label = "compact_content_pager"
+                    label = "compact_content_fade"
                 ) { idx ->
                     val cur = tasks[idx.coerceIn(0, tasks.lastIndex)]
                     val curAccent = when {
@@ -155,7 +158,6 @@ fun DynamicIslandCapsule(
                     }
 
                     if (wrapCameraHole) {
-                        // 顶层包裹挖孔态：左侧图标+页码 | 中央纯黑物理镜头安全避让区 | 右侧状态/倒计时
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -210,7 +212,6 @@ fun DynamicIslandCapsule(
                             }
                         }
                     } else {
-                        // 状态栏下方回退态：直接展示图标 + 标题摘要 + 倒计时/状态
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -268,7 +269,7 @@ fun DynamicIslandCapsule(
                     }
                 }
             } else {
-                // 展开态：顶层模式下顶部自动避让物理镜头，内部任务卡片左右翻页、外壳纹丝不动
+                // 展开态：内部任务卡片丝滑翻页，黑色外壳 100% 固定居中
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
