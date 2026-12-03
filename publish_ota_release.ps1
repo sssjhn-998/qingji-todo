@@ -1,20 +1,70 @@
 ﻿param(
-    [string]$Tag = "v1.4.2",
-    [string]$Notes = "内置默认 GitHub Releases OTA 更新源，开箱即享自动升级推送。"
+    [string]$Version = "1.4.3",
+    [int]$VersionCode = 8,
+    [string]$Notes = "1. 灵动岛全面重构：自动对齐 vivo X300 挖孔中心、32dp 原生比例、120Hz 无卡顿弹簧动画与左右滑动切任务`n2. 修复 vivo 锁屏待办显示问题：升级高优静音锁屏通道并新增一键测试与通道直达`n3. OTA 升级全面接入国内高速 CDN（jsDelivr 多节点自动容灾），国内 Wi-Fi / 5G 免代理秒级直连升级"
 )
 
 $ErrorActionPreference = 'Stop'
 $gh = "$env:LOCALAPPDATA\Programs\gh\bin\gh.exe"
 if (-not (Test-Path $gh)) { $gh = "gh" }
+$repo = "sssjhn-998/qingji-todo"
+$tag = "v$Version"
+$otaTag = "ota-v$Version"
 
 Set-Location $PSScriptRoot
 & "$PSScriptRoot\build_apk.ps1"
 
-$ver = $Tag.TrimStart('v', 'V')
-$apkPath = Join-Path $PSScriptRoot "轻记待办-v$ver.apk"
-if (-not (Test-Path $apkPath)) {
-    throw "未找到打包输出：$apkPath"
+$srcApk = Join-Path $PSScriptRoot "轻记待办-v$Version.apk"
+$apkName = "qingji-todo-v$Version.apk"
+$sha256 = (Get-FileHash -Algorithm SHA256 $srcApk).Hash.ToLower()
+
+# 1. 推送干净源码到 main
+git add .
+$staged = git diff --cached --name-only
+if ($staged) {
+    git commit -m "release: $tag with China multi-CDN OTA failover"
+    git push origin main
 }
 
-& $gh release create $Tag $apkPath --repo "sssjhn-998/qingji-todo" --title "轻记待办 $Tag" --notes $Notes
-Write-Host "GitHub Release $Tag 发布成功！" -ForegroundColor Green
+# 2. 使用临时工作目录更新独立的 ota 分支（仅存放 version.json 与最新版 APK，不污染 main 分支源码）
+$tmpOta = Join-Path $env:TEMP "qingji_ota_branch"
+if (Test-Path $tmpOta) { Remove-Item -Recurse -Force $tmpOta }
+New-Item -ItemType Directory -Force -Path $tmpOta | Out-Null
+
+Copy-Item $srcApk (Join-Path $tmpOta $apkName) -Force
+$manifest = [ordered]@{
+    versionCode  = $VersionCode
+    versionName  = $Version
+    releaseNotes = $Notes
+    apkUrl       = "https://cdn.jsdelivr.net/gh/$repo@$otaTag/$apkName"
+    sha256       = $sha256
+    forceUpdate  = $false
+} | ConvertTo-Json -Depth 3
+Set-Content -Path (Join-Path $tmpOta "version.json") -Value $manifest -Encoding UTF8
+
+Push-Location $tmpOta
+git init -b ota
+git config user.name "sssjhn-998"
+git config user.email "sssjhn-998@users.noreply.github.com"
+git remote add origin "https://github.com/$repo.git"
+git add version.json $apkName
+git commit -m "ota: publish $tag ($sha256)"
+& $gh auth setup-git
+git push -f origin ota
+git tag -f $otaTag
+git push -f origin $otaTag
+Pop-Location
+Remove-Item -Recurse -Force $tmpOta
+
+# 3. 同步发布 GitHub Release
+$uploadApk = Join-Path $PSScriptRoot "ota_release\$apkName"
+Copy-Item $srcApk $uploadApk -Force
+try { & $gh release delete $tag --repo $repo --yes *> $null } catch {}
+& $gh release create $tag $uploadApk --repo $repo --title "轻记待办 $tag" --notes $Notes
+
+# 4. 刷新 jsDelivr CDN 缓存使新版秒级生效
+curl.exe -s "https://purge.jsdelivr.net/gh/$repo@ota/version.json" | Out-Null
+
+Write-Host "OTA 与 GitHub Release $tag 发布完成！" -ForegroundColor Green
+Write-Host "国内直连 OTA 地址：https://cdn.jsdelivr.net/gh/$repo@ota/version.json" -ForegroundColor Cyan
+Write-Host "APK CDN 直链：https://cdn.jsdelivr.net/gh/$repo@$otaTag/$apkName" -ForegroundColor Cyan

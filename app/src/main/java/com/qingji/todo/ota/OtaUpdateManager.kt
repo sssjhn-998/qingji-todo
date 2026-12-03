@@ -57,6 +57,12 @@ object OtaUpdateManager {
     const val EXTRA_OPEN_OTA_UPDATE = "extra_open_ota_update"
     private const val OTA_NOTIF_ID = 9050
 
+    private val jsDelivrMirrors = listOf(
+        "cdn.jsdelivr.net",
+        "fastly.jsdelivr.net",
+        "testingcf.jsdelivr.net"
+    )
+
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) != null) return
@@ -72,54 +78,96 @@ object OtaUpdateManager {
     }
 
     /**
-     * 检查 OTA 升级：兼容自定义 version.json 与 GitHub Releases API 两种格式
+     * 检查 OTA 升级：自动对 jsDelivr 国内多节点及 GitHub API 进行故障转移，无需梯子直连
      */
     suspend fun checkForUpdate(feedUrl: String): Result<OtaReleaseInfo?> = withContext(Dispatchers.IO) {
-        val cleanUrl = normalizeFeedUrl(feedUrl)
-        if (cleanUrl.isEmpty()) {
-            return@withContext Result.failure(IllegalArgumentException("请先填写 GitHub Releases 地址（或 version.json 地址）"))
+        val candidates = buildCandidateFeedUrls(feedUrl)
+        if (candidates.isEmpty()) {
+            return@withContext Result.failure(IllegalArgumentException("请先填写 OTA 更新源地址"))
         }
 
-        var conn: HttpURLConnection? = null
-        try {
-            conn = openWithRedirects(cleanUrl, accept = "application/vnd.github+json, application/json")
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                return@withContext Result.failure(IllegalStateException("更新服务器返回 HTTP $code，请确认仓库为公开且已发布 Release"))
-            }
-            val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(raw)
-            val parsed = parseManifest(json)
-                ?: return@withContext Result.failure(IllegalStateException("未在最新 Release 中找到 .apk 安装包，请检查附件上传"))
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = openWithRedirects(candidate, accept = "application/vnd.github+json, application/json", connectTimeoutMs = 8_000)
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    lastError = IllegalStateException("节点返回 HTTP $code")
+                    continue
+                }
+                val raw = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(raw)
+                val parsed = parseManifest(json)
+                if (parsed == null) {
+                    lastError = IllegalStateException("更新清单缺少安装包地址")
+                    continue
+                }
 
-            val hasUpdate = if (parsed.isFromGitHub) {
-                compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
-            } else {
-                parsed.versionCode > BuildConfig.VERSION_CODE ||
+                val hasUpdate = if (parsed.isFromGitHub) {
                     compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
+                } else {
+                    parsed.versionCode > BuildConfig.VERSION_CODE ||
+                        compareSemver(parsed.versionName, BuildConfig.VERSION_NAME) > 0
+                }
+                return@withContext Result.success(if (hasUpdate) parsed else null)
+            } catch (e: Exception) {
+                lastError = e
+            } finally {
+                conn?.disconnect()
             }
-
-            if (hasUpdate) Result.success(parsed) else Result.success(null)
-        } catch (e: Exception) {
-            Result.failure(e)
-        } finally {
-            conn?.disconnect()
         }
+
+        Result.failure(lastError ?: IllegalStateException("无法连接更新服务器，请检查网络连接"))
     }
 
-    /**
-     * 容错支持用户直接粘贴 GitHub 仓库主页（如 https://github.com/user/repo），自动转换为 Releases API 地址
-     */
-    fun normalizeFeedUrl(raw: String): String {
+    private fun buildCandidateFeedUrls(raw: String): List<String> {
         val trimmed = raw.trim().trimEnd('/')
-        if (trimmed.isEmpty()) return ""
-        val ghRepoMatch = Regex("^https?://github\\.com/([^/]+)/([^/]+)(?:/releases.*)?$").find(trimmed)
+        if (trimmed.isEmpty()) return emptyList()
+
+        // 1. 如果是 GitHub 仓库地址（https://github.com/owner/repo...），优先走国内可直连的 jsDelivr CDN，最后回退 GitHub API
+        val ghRepoMatch = Regex("^https?://github\\.com/([^/]+)/([^/]+)(?:/.*)?$").find(trimmed)
         if (ghRepoMatch != null) {
             val owner = ghRepoMatch.groupValues[1]
             val repo = ghRepoMatch.groupValues[2].removeSuffix(".git")
-            return "https://api.github.com/repos/$owner/$repo/releases/latest"
+            return buildList {
+                jsDelivrMirrors.forEach { host ->
+                    add("https://$host/gh/$owner/$repo@ota/version.json")
+                }
+                add("https://api.github.com/repos/$owner/$repo/releases/latest")
+            }
         }
-        return trimmed
+
+        // 2. 如果是 jsDelivr 链接，自动扩展为全部 3 个 CDN 容灾节点
+        val jsdMatch = Regex("^https?://[^/]*jsdelivr\\.net(/.*)$").find(trimmed)
+        if (jsdMatch != null) {
+            val path = jsdMatch.groupValues[1]
+            return buildList {
+                add(trimmed)
+                jsDelivrMirrors.forEach { host ->
+                    val mirrorUrl = "https://$host$path"
+                    if (mirrorUrl !in this) add(mirrorUrl)
+                }
+            }
+        }
+
+        return listOf(trimmed)
+    }
+
+    private fun buildCandidateDownloadUrls(apkUrl: String): List<String> {
+        val trimmed = apkUrl.trim()
+        val jsdMatch = Regex("^https?://[^/]*jsdelivr\\.net(/.*)$").find(trimmed)
+        if (jsdMatch != null) {
+            val path = jsdMatch.groupValues[1]
+            return buildList {
+                add(trimmed)
+                jsDelivrMirrors.forEach { host ->
+                    val mirrorUrl = "https://$host$path"
+                    if (mirrorUrl !in this) add(mirrorUrl)
+                }
+            }
+        }
+        return listOf(trimmed)
     }
 
     private fun parseManifest(json: JSONObject): OtaReleaseInfo? {
@@ -192,18 +240,16 @@ object OtaUpdateManager {
         return major * 10000 + minor * 100 + patch
     }
 
-    /**
-     * 手动跟随多层 301/302/307/308 重定向（适配 GitHub Releases 下载跳转到 objects.githubusercontent.com）
-     */
     private fun openWithRedirects(
         startUrl: String,
         accept: String = "*/*",
+        connectTimeoutMs: Int = 12_000,
         maxHops: Int = 6
     ): HttpURLConnection {
         var currentUrl = startUrl
         for (hop in 0 until maxHops) {
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
+                connectTimeout = connectTimeoutMs
                 readTimeout = 30_000
                 instanceFollowRedirects = false
                 requestMethod = "GET"
@@ -232,53 +278,61 @@ object OtaUpdateManager {
         otaDir.listFiles()?.forEach { it.delete() }
         val targetFile = File(otaDir, "qingji-v${info.versionName}.apk")
 
-        var conn: HttpURLConnection? = null
-        try {
-            conn = openWithRedirects(info.apkUrl)
-            val code = conn.responseCode
-            if (code !in 200..299) {
-                return@withContext Result.failure(IllegalStateException("下载安装包失败（HTTP $code）"))
-            }
+        val downloadCandidates = buildCandidateDownloadUrls(info.apkUrl)
+        var lastError: Exception? = null
 
-            val total = conn.contentLengthLong
-            val digest = if (info.sha256.isNotBlank()) MessageDigest.getInstance("SHA-256") else null
-            var downloaded = 0L
+        for (candidateUrl in downloadCandidates) {
+            var conn: HttpURLConnection? = null
+            try {
+                conn = openWithRedirects(candidateUrl, connectTimeoutMs = 10_000)
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    lastError = IllegalStateException("下载安装包失败（HTTP $code）")
+                    continue
+                }
 
-            conn.inputStream.use { input ->
-                FileOutputStream(targetFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    var read: Int
-                    var lastEmit = 0L
-                    while (input.read(buffer).also { read = it } != -1) {
-                        output.write(buffer, 0, read)
-                        digest?.update(buffer, 0, read)
-                        downloaded += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmit >= 120L || (total > 0 && downloaded >= total)) {
-                            lastEmit = now
-                            val fraction = if (total > 0) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-                            onProgress(fraction, downloaded, total)
+                val total = conn.contentLengthLong
+                val digest = if (info.sha256.isNotBlank()) MessageDigest.getInstance("SHA-256") else null
+                var downloaded = 0L
+
+                conn.inputStream.use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        var read: Int
+                        var lastEmit = 0L
+                        while (input.read(buffer).also { read = it } != -1) {
+                            output.write(buffer, 0, read)
+                            digest?.update(buffer, 0, read)
+                            downloaded += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit >= 120L || (total > 0 && downloaded >= total)) {
+                                lastEmit = now
+                                val fraction = if (total > 0) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                                onProgress(fraction, downloaded, total)
+                            }
                         }
+                        output.flush()
                     }
-                    output.flush()
                 }
-            }
 
-            if (digest != null) {
-                val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actualHex.equals(info.sha256, ignoreCase = true)) {
-                    targetFile.delete()
-                    return@withContext Result.failure(IllegalStateException("安装包 SHA-256 校验未通过，已拦截安装"))
+                if (digest != null) {
+                    val actualHex = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualHex.equals(info.sha256, ignoreCase = true)) {
+                        targetFile.delete()
+                        return@withContext Result.failure(IllegalStateException("安装包 SHA-256 校验未通过，已拦截安装"))
+                    }
                 }
-            }
 
-            Result.success(targetFile)
-        } catch (e: Exception) {
-            targetFile.delete()
-            Result.failure(e)
-        } finally {
-            conn?.disconnect()
+                return@withContext Result.success(targetFile)
+            } catch (e: Exception) {
+                targetFile.delete()
+                lastError = e
+            } finally {
+                conn?.disconnect()
+            }
         }
+
+        Result.failure(lastError ?: IllegalStateException("所有加速节点均下载失败，请稍后重试"))
     }
 
     fun launchApkInstaller(context: Context, apkFile: File): Boolean {

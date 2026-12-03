@@ -17,7 +17,7 @@ object AppPreferences {
     private const val KEY_OTA_FEED_URL = "ota_feed_url"
     private const val KEY_OTA_AUTO_PUSH = "ota_auto_push"
     private const val KEY_OTA_LAST_NOTIFIED_VERSION = "ota_last_notified_version"
-    const val DEFAULT_OTA_FEED_URL = "https://github.com/sssjhn-998/qingji-todo"
+    const val DEFAULT_OTA_FEED_URL = "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota/version.json"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
