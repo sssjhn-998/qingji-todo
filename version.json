@@ -1,0 +1,8 @@
+﻿{
+    "versionCode":  12,
+    "versionName":  "1.4.7",
+    "releaseNotes":  "1. 灵动岛最高优先级置顶升级：新增零隐私读取的无障碍顶层图层（TYPE_ACCESSIBILITY_OVERLAY），开启后灵动岛真正绘制在系统状态栏之上、完美包裹 vivo X300 前置挖孔并优先响应点击与滑页；未开启时自动回退至状态栏下方防遮挡\n2. 全新苹果 iOS 风格「一体化日期日历 + 滚轮时间选择器」：彻底替换原生丑陋的两步弹窗与圆形表盘，单页底部弹窗集成快捷日期胶囊、紧凑内联月历、常用时刻快选与 24 小时/分钟吸附双滚轮，一步选完\n3. 设置页新增「灵动岛最高层级置顶（覆盖挖孔）」一键直达与返回自动核验",
+    "apkUrl":  "https://cdn.jsdelivr.net/gh/sssjhn-998/qingji-todo@ota-v1.4.7/qingji-todo-v1.4.7.apk",
+    "sha256":  "79e6b527028639a8e1881354b9796376d0c4278652bcf2454feb81443cc511f4",
+    "forceUpdate":  false
+}
