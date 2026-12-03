@@ -322,7 +322,7 @@ fun OriginOsGuideContent(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "挖孔高度微调：${if (status.islandTopOffsetDp == 0) "自动对齐" else "${status.islandTopOffsetDp}dp"}",
+                            text = "悬浮高度微调：${if (status.islandTopOffsetDp == 0) "状态栏下方" else "${status.islandTopOffsetDp}dp"}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -362,9 +362,9 @@ fun OriginOsGuideContent(
                     SettingsIconBadge(Icons.Rounded.LockClock, Color(0xFF007AFF))
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("锁屏待办小组件卡片", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("锁屏待办小组件（双引擎）", fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(
-                            "以苹果风小组件形式展示在锁屏，支持逐条点圆圈完成与右上角 + 快记",
+                            "按电源键亮屏直接在壁纸上展示苹果风小组件，并同步锁屏通知卡片",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -381,17 +381,17 @@ fun OriginOsGuideContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "立即推送到锁屏测试",
+                        text = "预览锁屏小组件",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = blue,
                         modifier = Modifier.clickable(onClick = onTestLockScreenTodo)
                     )
                     Text(
-                        text = "检查 vivo 锁屏通道设置",
+                        text = "开启 vivo 锁屏显示权限",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (status.lockScreenChannelReady) MaterialTheme.colorScheme.onSurfaceVariant else orange,
+                        color = orange,
                         modifier = Modifier.clickable(onClick = onOpenLockScreenChannelSettings)
                     )
                 }

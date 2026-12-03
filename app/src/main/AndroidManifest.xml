@@ -47,6 +47,17 @@
             android:windowSoftInputMode="adjustResize|stateVisible"
             android:theme="@style/Theme.QingJiTodo.QuickAdd" />
 
+        <!-- 锁屏壁纸苹果风待办小组件页（按电源键亮屏直接可见，无需解锁即可逐条勾选） -->
+        <activity
+            android:name=".lockscreen.LockScreenWidgetActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.QingJiTodo.LockScreenWidget" />
+
         <!-- 桌面顶部苹果风格灵动岛到时提示悬浮服务 -->
         <service
             android:name=".island.DynamicIslandOverlayService"
@@ -55,6 +66,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Display floating Dynamic Island due-time reminder capsule for scheduled to-do alerts" />
+        </service>
+
+        <!-- 锁屏小组件亮屏监听守护服务 -->
+        <service
+            android:name=".lockscreen.LockScreenWakeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Display Apple-style to-do widget overlay on lock screen when screen wakes" />
         </service>
 
         <!-- 系统下拉控制中心「轻记快记」磁贴 -->

@@ -31,7 +31,8 @@ import com.qingji.todo.util.DateTimeUtil
 object LockScreenTodoManager {
 
     private const val LEGACY_CHANNEL_ID = "qingji_lockscreen_todo_board"
-    const val CHANNEL_ID = "qingji_lockscreen_todo_v2"
+    private const val LEGACY_CHANNEL_V2 = "qingji_lockscreen_todo_v2"
+    const val CHANNEL_ID = "qingji_lockscreen_todo_v3"
     private const val NOTIFICATION_ID = 9002
 
     private data class RowSlots(
@@ -54,6 +55,9 @@ object LockScreenTodoManager {
         try {
             if (nm.getNotificationChannel(LEGACY_CHANNEL_ID) != null) {
                 nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+            }
+            if (nm.getNotificationChannel(LEGACY_CHANNEL_V2) != null) {
+                nm.deleteNotificationChannel(LEGACY_CHANNEL_V2)
             }
         } catch (_: Exception) {
         }
@@ -266,12 +270,12 @@ object LockScreenTodoManager {
             .setSmallIcon(R.drawable.ic_notification_todo)
             .setContentTitle(fallbackTitle)
             .setContentText(fallbackText)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
             .setCustomContentView(collapsedViews)
             .setCustomBigContentView(expandedViews)
             .setOngoing(false)
             .setAutoCancel(false)
             .setOnlyAlertOnce(!forceRepush)
-            .setSilent(true)
             .setWhen(now)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

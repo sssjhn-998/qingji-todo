@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.4.5",
-    [int]$VersionCode = 10,
-    [string]$Notes = "1. 彻底解决灵动岛「左右滑动外壳位移」：移除外壳一切位移/拖拽修饰，黑壳 100% 锁死前置摄像头中心，仅内部任务卡片丝滑翻页`n2. 彻底解决「只能开合两次后失灵」：重写 Android 原生 FrameLayout.dispatchTouchEvent 手势分发器并固定 WindowManager 窗口标志，任意次数点击展开/收起与左右切页始终灵敏`n3. 全新苹果风「锁屏小组件卡片」：自定义 RemoteViews 卡片样式（蓝字「提醒事项」+ 总数 + 逾期胶囊 + 右上角蓝色 + 快记），支持在锁屏直接逐条点圆圈勾选最多 4 项待办",
+    [string]$Version = "1.4.6",
+    [int]$VersionCode = 11,
+    [string]$Notes = "1. 彻底解决灵动岛缩小后被状态栏遮挡且点不开：定位至系统状态栏与挖孔安全区正下方 4dp，100% 脱离 OriginOS 状态栏图层与触控截获区，支持无限次流畅开合；紧凑胶囊直接显示任务标题摘要与倒计时`n2. 彻底解决锁屏按电源键不显示待办：双引擎升级——移除锁屏通知 .setSilent(true) 并采用 DecoratedCustomViewStyle 修复 OriginOS 折叠隐藏，同时新增真·锁屏壁纸小组件页（LockScreenWidgetActivity），按电源键亮屏直接展示苹果风毛玻璃待办小组件并支持逐条勾选`n3. 设置页新增「预览锁屏小组件」与「开启 vivo 锁屏显示权限」一键直达",
     [switch]$SkipBuild
 )
 

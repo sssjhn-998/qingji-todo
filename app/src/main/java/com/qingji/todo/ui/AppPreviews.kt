@@ -238,67 +238,59 @@ fun DynamicIslandAndLockScreenPreview() {
                 )
 
                 Text(
-                    text = "紧凑态避让检查（虚线圆模拟物理前置摄像头）",
+                    text = "状态栏安全区下方检查（绝不遮挡、100%可点放大）",
                     color = Color(0xFFB7C6E6),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Box(contentAlignment = Alignment.TopCenter) {
-                    DynamicIslandCapsule(
-                        tasks = previewTasks,
-                        currentIndex = 1,
-                        expanded = false,
-                        slideDirection = 1,
-                        cutoutHoleWidthDp = 26.dp,
-                        cutoutHoleHeightDp = 22.dp,
-                        cutoutClearanceTopDp = 34.dp,
-                        onComplete = {},
-                        onSnooze = {},
-                        onDismiss = {}
-                    )
-                    // 模拟物理前置镜头位置（用于视觉自检确认不压文字/图标）
+                // 模拟 vivo X300 顶部状态栏（时间 + 中置挖孔 + 5G/电量）
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("14:16", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     Box(
                         modifier = Modifier
-                            .padding(top = 5.dp)
-                            .size(22.dp)
+                            .size(16.dp)
                             .clip(CircleShape)
+                            .background(Color.Black)
                             .border(1.dp, Color(0x6600E5FF), CircleShape)
-                            .background(Color(0x2200E5FF))
                     )
+                    Text("5G  88%", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                 }
+                Spacer(modifier = Modifier.height(6.dp))
+                DynamicIslandCapsule(
+                    tasks = previewTasks,
+                    currentIndex = 1,
+                    expanded = false,
+                    slideDirection = 1,
+                    onComplete = {},
+                    onSnooze = {},
+                    onDismiss = {}
+                )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "展开态避让检查（顶部纯黑区完整避让摄像头 + 底部页码点）",
+                    text = "展开态卡片（居中向下展开，左右滑仅内容翻页）",
                     color = Color(0xFFB7C6E6),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Box(contentAlignment = Alignment.TopCenter) {
-                    DynamicIslandCapsule(
-                        tasks = previewTasks,
-                        currentIndex = 0,
-                        expanded = true,
-                        slideDirection = 1,
-                        cutoutHoleWidthDp = 26.dp,
-                        cutoutHoleHeightDp = 22.dp,
-                        cutoutClearanceTopDp = 34.dp,
-                        onComplete = {},
-                        onSnooze = {},
-                        onDismiss = {}
-                    )
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 5.dp)
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .border(1.dp, Color(0x6600E5FF), CircleShape)
-                            .background(Color(0x2200E5FF))
-                    )
-                }
+                DynamicIslandCapsule(
+                    tasks = previewTasks,
+                    currentIndex = 0,
+                    expanded = true,
+                    slideDirection = 1,
+                    onComplete = {},
+                    onSnooze = {},
+                    onDismiss = {}
+                )
 
                 Spacer(modifier = Modifier.height(24.dp))
 

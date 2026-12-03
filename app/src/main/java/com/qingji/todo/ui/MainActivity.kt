@@ -28,6 +28,8 @@ import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoBackupManager
 import com.qingji.todo.island.DynamicIslandOverlayService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
+import com.qingji.todo.lockscreen.LockScreenWakeService
+import com.qingji.todo.lockscreen.LockScreenWidgetActivity
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
 import com.qingji.todo.ota.OtaUpdateManager
@@ -138,6 +140,7 @@ class MainActivity : ComponentActivity() {
                     val observer = LifecycleEventObserver { _, event ->
                         if (event == Lifecycle.Event.ON_RESUME) {
                             verifyPendingSettingIfAny()
+                            LockScreenWakeService.syncState(this@MainActivity)
                             lifecycleScope.launch {
                                 (application as TodoApplication).repository.syncExternalSurfaces()
                             }
@@ -218,6 +221,7 @@ class MainActivity : ComponentActivity() {
                     onToggleLockScreenTodo = { enabled ->
                         AppPreferences.setLockScreenTodoEnabled(this, enabled)
                         healthStatus = OriginOsHelper.inspectStatus(this)
+                        LockScreenWakeService.syncState(this)
                         lifecycleScope.launch {
                             val repo = (application as TodoApplication).repository
                             if (enabled) {
@@ -228,23 +232,16 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onTestLockScreenTodo = {
+                        LockScreenWakeService.syncState(this)
                         lifecycleScope.launch {
                             val repo = (application as TodoApplication).repository
-                            val ok = LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
-                            if (ok) {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "✓ 已推送锁屏待办卡片，现在按电源键锁屏再亮屏即可查看！",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            } else {
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "请先开启通知权限并打开锁屏待办开关",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                launchSettingWithVerification(CheckableSetting.NOTIFICATIONS)
-                            }
+                            LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
+                            startActivity(LockScreenWidgetActivity.createIntent(this@MainActivity, previewMode = true))
+                            Toast.makeText(
+                                this@MainActivity,
+                                "✓ 已同步锁屏小组件与锁屏通知；按电源键熄屏再亮屏即可自动显示（如未自动弹出请点「开启 vivo 锁屏权限」）",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     },
                     onOpenLockScreenChannelSettings = {

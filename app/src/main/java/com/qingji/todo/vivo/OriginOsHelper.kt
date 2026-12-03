@@ -209,9 +209,28 @@ object OriginOsHelper {
         startSafely(context, intent)
     }
 
-    /** 直达「锁屏待办清单卡片」专属通知通道设置页，方便用户在 vivo 中一键开启锁屏显示 */
+    /** 直达 vivo 应用权限页（开启「锁屏显示」与「后台弹出界面」），回退到锁屏通知通道设置 */
     fun openLockScreenChannelSettings(context: Context) {
         LockScreenTodoManager.ensureChannel(context)
+        if (isVivoOrIqoo()) {
+            val vivoPermIntents = listOf(
+                Intent().apply {
+                    component = ComponentName(
+                        "com.vivo.permissionmanager",
+                        "com.vivo.permissionmanager.activity.SoftPermissionDetailActivity"
+                    )
+                    putExtra("packagename", context.packageName)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${context.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            for (intent in vivoPermIntents) {
+                if (startSafely(context, intent)) return
+            }
+        }
         val intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             putExtra(Settings.EXTRA_CHANNEL_ID, LockScreenTodoManager.CHANNEL_ID)

@@ -41,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.todo.ui.theme.AppleBlueDark
@@ -60,11 +59,10 @@ data class IslandTaskCard(
 )
 
 /**
- * 120Hz 纯净版苹果/OriginOS 灵动岛组件（v1.4.5）：
- * - 零外壳位移：移除所有外壳 translationX/Y，外壳 100% 锁死在前置摄像头正中，左右滑动绝不移动哪怕 1px
- * - 仅内部文字与任务信息在圆角裁切框内左右丝滑翻页（slideDirection 由底层原生手势引擎传入）
- * - 点击展开/收起、左右滑切待办、上滑收起/关闭全部由 DynamicIslandOverlayService 的原生 MotionEvent 统一驱动，
- *   彻底杜绝 Compose pointerInput 在 WindowManager 窗口缩放后失灵（只能开合两次）的问题
+ * 苹果 / OriginOS 风格极简灵动岛胶囊（v1.4.6 状态栏下方防遮挡版）：
+ * - 定位在系统状态栏与前置摄像头正下方 4dp 处：绝不被 OriginOS 状态栏遮挡或抢夺触控事件
+ * - 外壳 100% 居中锁定不动（无任何 translationX / nudge），左右滑动仅驱动内部任务内容切页
+ * - 手势统一由原生 FrameLayout.dispatchTouchEvent 处理，任意次数点击开合均 100% 灵敏
  */
 @Composable
 fun DynamicIslandCapsule(
@@ -72,77 +70,59 @@ fun DynamicIslandCapsule(
     currentIndex: Int,
     expanded: Boolean,
     slideDirection: Int = 1,
-    cutoutHoleWidthDp: Dp = 28.dp,
-    cutoutHoleHeightDp: Dp = 24.dp,
-    cutoutClearanceTopDp: Dp = 34.dp,
     onComplete: (IslandTaskCard) -> Unit,
     onSnooze: (IslandTaskCard) -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    onDismiss: () -> Unit
 ) {
     if (tasks.isEmpty()) return
     val safeIndex = currentIndex.coerceIn(0, tasks.lastIndex)
-    val task = tasks[safeIndex]
+    val showDots = tasks.size > 1
 
-    val accent = when {
-        task.isPreAlert && !task.isOverdue -> AppleBlueDark
-        task.isOverdue -> AppleRedDark
-        else -> AppleOrangeDark
-    }
-    val compactRightText = when {
-        task.isPreAlert && !task.isOverdue && !task.countdownText.isNullOrBlank() ->
-            task.countdownText.removePrefix("剩 ")
-        task.isOverdue -> "已到期"
-        else -> task.dueLabel.takeLast(5)
-    }
-
-    val compactPillHeight = maxOf(cutoutHoleHeightDp + 6.dp, 32.dp)
-    val compactPillWidth = maxOf(cutoutHoleWidthDp + 162.dp, 204.dp)
-    val expandedCardHeight = cutoutClearanceTopDp + 160.dp
-    val expandedCardWidth = 348.dp
+    val compactWidth = if (showDots) 232.dp else 214.dp
+    val compactHeight = 34.dp
+    val expandedWidth = 352.dp
+    val expandedHeight = if (showDots) 166.dp else 154.dp
 
     val animatedWidth by animateDpAsState(
-        targetValue = if (expanded) expandedCardWidth else compactPillWidth,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 430f),
-        label = "island_w"
+        targetValue = if (expanded) expandedWidth else compactWidth,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+        label = "island_width"
     )
     val animatedHeight by animateDpAsState(
-        targetValue = if (expanded) expandedCardHeight else compactPillHeight,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 430f),
-        label = "island_h"
+        targetValue = if (expanded) expandedHeight else compactHeight,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f),
+        label = "island_height"
     )
     val animatedRadius by animateDpAsState(
-        targetValue = if (expanded) 30.dp else (compactPillHeight / 2),
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 430f),
-        label = "island_r"
+        targetValue = if (expanded) 28.dp else 17.dp,
+        animationSpec = spring(dampingRatio = 0.84f, stiffness = 460f),
+        label = "island_radius"
     )
 
-    // 外壳完全静止锚定在摄像头中心，绝不施加任何 translationX / translationY
-    Surface(
-        modifier = modifier
-            .width(animatedWidth)
-            .height(animatedHeight),
-        shape = RoundedCornerShape(animatedRadius),
-        color = Color(0xFF000000),
-        border = BorderStroke(0.5.dp, Color(0xFF28282B)),
-        shadowElevation = if (expanded) 16.dp else 4.dp
+    // 底部留出温和的透明触控缓冲，使紧凑态手指点击命中率更高（且完全位于状态栏下方）
+    Box(
+        modifier = Modifier.padding(bottom = if (expanded) 8.dp else 10.dp),
+        contentAlignment = Alignment.TopCenter
     ) {
-        AnimatedContent(
-            targetState = expanded,
-            transitionSpec = {
-                fadeIn(spring(stiffness = 500f)) togetherWith fadeOut(spring(stiffness = 600f))
-            },
-            label = "island_mode"
-        ) { isExpanded ->
-            if (!isExpanded) {
-                // 紧凑态：两侧信息严格绕开中间前置摄像头，内部支持左右翻页淡入滑入
+        Surface(
+            modifier = Modifier
+                .width(animatedWidth)
+                .height(animatedHeight),
+            shape = RoundedCornerShape(animatedRadius),
+            color = Color(0xFF050507),
+            border = BorderStroke(0.75.dp, Color(0xFF2C2C30)),
+            shadowElevation = if (expanded) 16.dp else 8.dp
+        ) {
+            if (!expanded) {
+                // 紧凑态：直接展示图标 + 标题摘要 + 倒计时/状态，左右滑仅内容切页，黑壳纹丝不动
                 AnimatedContent(
                     targetState = safeIndex,
+                    modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
-                        (slideInHorizontally { w -> slideDirection * (w / 4) } + fadeIn())
-                            .togetherWith(slideOutHorizontally { w -> -slideDirection * (w / 4) } + fadeOut())
+                        (slideInHorizontally { w -> slideDirection * (w / 3) } + fadeIn())
+                            .togetherWith(slideOutHorizontally { w -> -slideDirection * (w / 3) } + fadeOut())
                     },
-                    label = "island_compact_pager"
+                    label = "compact_content_pager"
                 ) { idx ->
                     val cur = tasks[idx.coerceIn(0, tasks.lastIndex)]
                     val curAccent = when {
@@ -152,71 +132,72 @@ fun DynamicIslandCapsule(
                     }
                     val curRightText = when {
                         cur.isPreAlert && !cur.isOverdue && !cur.countdownText.isNullOrBlank() ->
-                            cur.countdownText.removePrefix("剩 ")
+                            cur.countdownText.removePrefix("剩 ").trim()
                         cur.isOverdue -> "已到期"
-                        else -> cur.dueLabel.takeLast(5)
+                        else -> cur.dueLabel.substringAfterLast(" ", cur.dueLabel).take(5)
                     }
+
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                        Box(
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(curAccent.copy(alpha = 0.24f)),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(19.dp)
-                                    .clip(CircleShape)
-                                    .background(curAccent.copy(alpha = 0.24f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (cur.isPreAlert && !cur.isOverdue) Icons.Rounded.Timer else Icons.Rounded.Alarm,
-                                    contentDescription = null,
-                                    tint = curAccent,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            }
-                            if (tasks.size > 1) {
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "${idx + 1}/${tasks.size}",
-                                    color = Color(0xFF98989F),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1
-                                )
-                            }
+                            Icon(
+                                imageVector = if (cur.isPreAlert && !cur.isOverdue) Icons.Rounded.Timer else Icons.Rounded.Alarm,
+                                contentDescription = null,
+                                tint = curAccent,
+                                modifier = Modifier.size(12.dp)
+                            )
                         }
 
-                        // 中央前置镜头绝对避让区
-                        Spacer(modifier = Modifier.width(cutoutHoleWidthDp + 16.dp))
+                        Spacer(modifier = Modifier.width(7.dp))
 
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterEnd
-                        ) {
+                        Text(
+                            text = cur.title,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Spacer(modifier = Modifier.width(6.dp))
+
+                        Text(
+                            text = curRightText,
+                            color = curAccent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+
+                        if (showDots) {
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = curRightText,
-                                color = curAccent,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Clip
+                                text = "${idx + 1}/${tasks.size}",
+                                color = Color(0xFF8E8E93),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             } else {
-                // 展开态：顶部完整避让摄像头，仅内部内容左右翻页，外壳纹丝不动
+                // 展开态：紧致饱满的苹果深色卡片，仅内部内容左右翻页，外壳纹丝不动
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = cutoutClearanceTopDp, start = 16.dp, end = 16.dp, bottom = 10.dp)
+                        .padding(start = 16.dp, top = 13.dp, end = 16.dp, bottom = 10.dp)
                 ) {
                     AnimatedContent(
                         targetState = safeIndex,
@@ -290,23 +271,24 @@ fun DynamicIslandCapsule(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Close,
-                                        contentDescription = "关闭灵动岛",
+                                        contentDescription = "关闭",
                                         tint = Color(0xFFAEAEB2),
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                 }
                             }
 
-                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
                                     text = current.title,
                                     color = Color.White,
-                                    fontSize = 16.sp,
+                                    fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 if (current.note.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(2.dp))
                                     Text(
                                         text = current.note,
                                         color = Color(0xFF98989F),
@@ -319,72 +301,75 @@ fun DynamicIslandCapsule(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Surface(
                                     onClick = { onComplete(current) },
-                                    shape = RoundedCornerShape(17.dp),
+                                    shape = RoundedCornerShape(20.dp),
                                     color = AppleGreenDark,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(34.dp)
+                                        .height(38.dp)
                                 ) {
                                     Row(
+                                        modifier = Modifier.fillMaxSize(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(Icons.Rounded.Check, null, tint = Color.Black, modifier = Modifier.size(15.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("已完成", color = Color.Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Icon(Icons.Rounded.Check, null, tint = Color(0xFF04220B), modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "已完成",
+                                            color = Color(0xFF04220B),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
                                     }
                                 }
 
                                 Surface(
                                     onClick = { onSnooze(current) },
-                                    shape = RoundedCornerShape(17.dp),
-                                    color = Color(0xFF2C2C2E),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = Color(0xFF262629),
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(34.dp)
+                                        .height(38.dp)
                                 ) {
                                     Row(
+                                        modifier = Modifier.fillMaxSize(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(Icons.Rounded.Snooze, null, tint = AppleBlueDark, modifier = Modifier.size(14.dp))
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text("15分钟后", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                        Icon(Icons.Rounded.Snooze, null, tint = AppleBlueDark, modifier = Modifier.size(15.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "15分钟后",
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
                             }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 6.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (tasks.size > 1) {
-                            tasks.indices.forEach { dotIdx ->
+                    if (showDots) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            tasks.indices.forEach { index ->
                                 Box(
                                     modifier = Modifier
                                         .padding(horizontal = 3.dp)
-                                        .size(if (dotIdx == safeIndex) 5.dp else 4.dp)
+                                        .size(if (index == safeIndex) 5.5.dp else 4.dp)
                                         .clip(CircleShape)
-                                        .background(if (dotIdx == safeIndex) Color.White else Color(0xFF48484A))
+                                        .background(if (index == safeIndex) Color.White else Color(0xFF48484A))
                                 )
                             }
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .width(32.dp)
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(Color(0xFF3A3A3C))
-                            )
                         }
                     }
                 }
