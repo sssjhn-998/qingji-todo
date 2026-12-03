@@ -45,6 +45,7 @@ import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.island.DynamicIslandCapsule
 import com.qingji.todo.island.IslandTaskCard
+import com.qingji.todo.lockscreen.LockScreenLiquidGlassWidgetCard
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
 import com.qingji.todo.ui.components.AppleDateTimePickerContent
@@ -596,6 +597,95 @@ fun AppleDateTimePickerPreview() {
                 initialMillis = DateTimeUtil.tomorrowAt(9, 30),
                 onDismiss = {},
                 onConfirm = {}
+            )
+        }
+    }
+}
+
+@Preview(
+    name = "OriginOS 液态毛玻璃锁屏小组件（雪山亮壁纸实景模拟）",
+    widthDp = 412,
+    heightDp = 890
+)
+@Composable
+fun OriginOsLockScreenLiquidGlassPreview() {
+    QingJiTheme(darkTheme = true) {
+        val sample = sampleUiState().allItems.filter { !it.isCompleted }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(890.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xFF4F7AC7),
+                            Color(0xFF7CA0DE),
+                            Color(0xFFD6C8C4),
+                            Color(0xFFA28A88),
+                            Color(0xFF6B7792)
+                        )
+                    )
+                )
+        ) {
+            // 模拟原生 vivo 锁屏时间与天气挂件（0% ~ 35%）
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 56.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Rounded.Lock, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("12/03周四", color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                Text("20:02", color = Color.White, fontSize = 72.sp, fontWeight = FontWeight.Normal, letterSpacing = (-1).sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(Color(0x2EFFFFFF))
+                            .border(0.8.dp, Color(0x66FFFFFF), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("07:45", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(156.dp)
+                            .height(58.dp)
+                            .clip(RoundedCornerShape(29.dp))
+                            .background(Color(0x2EFFFFFF))
+                            .border(0.8.dp, Color(0x66FFFFFF), RoundedCornerShape(29.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("13°C 雾  10~18°C", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            // 位于 39% 高度处的新版液态毛玻璃锁屏待办小组件（与天气挂件保持呼吸感留白）
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 347.dp, start = 38.dp, end = 38.dp),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                LockScreenLiquidGlassWidgetCard(
+                    items = sample,
+                    onComplete = {},
+                    onClose = {}
+                )
+            }
+
+            // 模拟底部超声波指纹圆环（~70%）
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 626.dp)
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
             )
         }
     }

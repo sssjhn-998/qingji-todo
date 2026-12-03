@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.qingji.todo.R
 import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoItem
+import com.qingji.todo.island.IslandAccessibilityService
 import com.qingji.todo.reminder.NotificationActionReceiver
 import com.qingji.todo.reminder.ReminderScheduler
 import com.qingji.todo.ui.MainActivity
@@ -94,6 +95,12 @@ object LockScreenTodoManager {
         if (!AppPreferences.isLockScreenTodoEnabled(appContext)) {
             cancel(appContext)
             return false
+        }
+
+        // 若无障碍顶层锁屏液态毛玻璃小组件已接管，且并非手动测试通知，则不再推送重复的锁屏通知条（避免锁屏下方出现多余「轻记待办 · 1个通知」）
+        if (!forceRepush && IslandAccessibilityService.isEnabled(appContext)) {
+            cancel(appContext)
+            return true
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

@@ -235,13 +235,12 @@ class MainActivity : ComponentActivity() {
                         LockScreenWakeService.syncState(this)
                         lifecycleScope.launch {
                             val repo = (application as TodoApplication).repository
-                            LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
+                            if (!com.qingji.todo.island.IslandAccessibilityService.isEnabled(this@MainActivity)) {
+                                LockScreenTodoManager.refresh(this@MainActivity, repo.getAllSync(), forceRepush = true)
+                            } else {
+                                LockScreenTodoManager.cancel(this@MainActivity)
+                            }
                             startActivity(LockScreenWidgetActivity.createIntent(this@MainActivity, previewMode = true))
-                            Toast.makeText(
-                                this@MainActivity,
-                                "✓ 已同步锁屏小组件与锁屏通知；按电源键熄屏再亮屏即可自动显示（如未自动弹出请点「开启 vivo 锁屏权限」）",
-                                Toast.LENGTH_LONG
-                            ).show()
                         }
                     },
                     onOpenLockScreenChannelSettings = {

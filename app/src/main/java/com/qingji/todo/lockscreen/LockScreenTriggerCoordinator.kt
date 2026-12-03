@@ -48,17 +48,16 @@ object LockScreenTriggerCoordinator {
                 val allItems = app.repository.getAllSync()
                 val pending = allItems.filter { !it.isCompleted }
 
-                // 1. 同步刷新系统锁屏通知卡片
-                LockScreenTodoManager.refresh(appContext, allItems, forceRepush = false)
-
                 val acc = IslandAccessibilityService.instance
                 if (pending.isEmpty()) {
                     acc?.hideLockScreenWidget()
+                    LockScreenTodoManager.cancel(appContext)
                     return@launch
                 }
 
-                // 2. 优先使用无障碍顶层锁屏悬浮小组件（退出/划掉软件后依然 100% 稳定显示，不被 OriginOS 后台弹窗拦截）
+                // 1. 优先使用无障碍顶层液态毛玻璃锁屏小组件（并清理冗余锁屏通知条，避免锁屏出现重复「1个通知」）
                 if (acc != null) {
+                    LockScreenTodoManager.cancel(appContext)
                     if (action == Intent.ACTION_SCREEN_ON) {
                         val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                         if (!km.isKeyguardLocked) {
@@ -71,7 +70,8 @@ object LockScreenTriggerCoordinator {
                     return@launch
                 }
 
-                // 3. 未开启无障碍时的兜底方案
+                // 2. 未开启无障碍时的兜底方案：系统锁屏通知卡片 + LockScreenWidgetActivity
+                LockScreenTodoManager.refresh(appContext, allItems, forceRepush = false)
                 if (!Settings.canDrawOverlays(appContext)) return@launch
                 if (action == Intent.ACTION_SCREEN_ON) {
                     val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
