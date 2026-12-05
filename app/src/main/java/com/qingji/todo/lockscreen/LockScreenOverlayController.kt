@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +58,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.qingji.todo.TodoApplication
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.util.DateTimeUtil
+import com.qingji.todo.util.DayPeriod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -274,8 +276,10 @@ fun LockScreenLiquidGlassWidgetCard(
 ) {
     if (items.isEmpty()) return
     val now = System.currentTimeMillis()
-    val overdueCount = items.count { DateTimeUtil.isOverdue(it.dueAtMillis, false, now) }
-    val visible = items.take(4)
+    val overdueCount = items.count { DateTimeUtil.isOverdue(it.dueAtMillis, it.isCompleted, now) }
+    val orderedByPeriod = DateTimeUtil.groupByDayPeriod(items).flatMap { it.items }
+    val visible = orderedByPeriod.take(4)
+    val visibleGroups = DateTimeUtil.groupByDayPeriod(visible)
 
     val glassShape = RoundedCornerShape(26.dp)
     val glassFill = Brush.verticalGradient(
@@ -389,74 +393,171 @@ fun LockScreenLiquidGlassWidgetCard(
             Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(thickness = 0.5.dp, color = Color(0x2BFFFFFF))
 
-            visible.forEachIndexed { idx, item ->
-                val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, false, now)
-                val dueLabel = item.dueAtMillis?.let {
-                    val formatted = DateTimeUtil.formatDueLabel(it, now)
-                    if (overdue) "逾期 $formatted" else formatted
+            visibleGroups.forEachIndexed { groupIdx, group ->
+                val periodAccent = when (group.period) {
+                    DayPeriod.MORNING -> Color(0xFFFFD166)
+                    DayPeriod.AFTERNOON -> Color(0xFFFFB36B)
+                    DayPeriod.EVENING -> Color(0xFFB8B8FF)
+                    DayPeriod.UNSCHEDULED -> Color.White.copy(alpha = 0.72f)
                 }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onComplete(item) }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .padding(top = if (groupIdx == 0) 6.dp else 8.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(periodAccent)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = group.period.sectionLabel,
+                        style = TextStyle(
+                            color = periodAccent,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            shadow = legibleShadow
+                        )
+                    )
+                }
+
+                group.items.forEachIndexed { idx, item ->
+                    val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
+                    val timeOnly = item.dueAtMillis?.let { DateTimeUtil.formatTimeOnly(it) }
+                    val shortDateTag = item.dueAtMillis?.let { DateTimeUtil.formatShortDateTag(it, now) }
+                    val periodLine = when {
+                        timeOnly == null -> "未定时"
+                        shortDateTag != null -> "$shortDateTag·${group.period.shortLabel}"
+                        else -> group.period.shortLabel
+                    }
+                    val statusBg = when {
+                        item.isCompleted -> Color(0x3D30D158)
+                        overdue -> Color(0x45FF453A)
+                        else -> Color(0x24FFFFFF)
+                    }
+                    val statusTint = when {
+                        item.isCompleted -> Color(0xFF9BF6B0)
+                        overdue -> Color(0xFFFFD4D0)
+                        else -> Color.White.copy(alpha = 0.90f)
+                    }
+                    val statusLabel = when {
+                        item.isCompleted -> "已完成"
+                        overdue -> "已逾期"
+                        else -> "未完成"
+                    }
+
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onComplete(item) }
+                            .padding(vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // 1. 左侧：时间 + 上午/下午/晚上
+                        Column(
+                            modifier = Modifier.width(48.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = timeOnly ?: "全天",
+                                style = TextStyle(
+                                    color = if (overdue) Color(0xFFFFB4AE) else Color.White,
+                                    fontSize = if (timeOnly != null) 13.sp else 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    shadow = legibleShadow
+                                ),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = periodLine,
+                                style = TextStyle(
+                                    color = if (overdue) Color(0xFFFFB4AE) else periodAccent,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    shadow = legibleShadow
+                                ),
+                                maxLines = 1
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(7.dp))
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    1.6.dp,
-                                    if (overdue) Color(0xFFFF7A72) else Color.White.copy(alpha = 0.80f),
-                                    CircleShape
-                                )
+                                .width(2.dp)
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(if (overdue) Color(0xFFFF7A72) else periodAccent.copy(alpha = 0.85f))
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        // 2. 中间：待办标题
                         Text(
                             text = item.title,
                             style = TextStyle(
                                 color = Color.White,
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 shadow = legibleShadow
                             ),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-                    if (dueLabel != null) {
+
                         Spacer(modifier = Modifier.width(8.dp))
+
+                        // 3. 右侧：完成状态胶囊
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (overdue) Color(0x3DFF453A) else Color(0x22FFFFFF)
+                            color = statusBg
                         ) {
-                            Text(
-                                text = dueLabel,
-                                color = if (overdue) Color(0xFFFFD4D0) else Color.White.copy(alpha = 0.90f),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(13.dp)
+                                        .clip(CircleShape)
+                                        .border(1.3.dp, statusTint, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (item.isCompleted) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = statusTint,
+                                            modifier = Modifier.size(9.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = statusLabel,
+                                    color = statusTint,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
-                }
-                if (idx < visible.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 28.dp),
-                        thickness = 0.5.dp,
-                        color = Color(0x1FFFFFFF)
-                    )
+
+                    if (idx < group.items.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 65.dp),
+                            thickness = 0.5.dp,
+                            color = Color(0x1FFFFFFF)
+                        )
+                    }
                 }
             }
 
             if (items.size > visible.size) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = "还有 ${items.size - visible.size} 项待办",
                     style = TextStyle(
@@ -464,7 +565,7 @@ fun LockScreenLiquidGlassWidgetCard(
                         fontSize = 11.sp,
                         shadow = legibleShadow
                     ),
-                    modifier = Modifier.padding(start = 28.dp)
+                    modifier = Modifier.padding(start = 4.dp)
                 )
             }
         }

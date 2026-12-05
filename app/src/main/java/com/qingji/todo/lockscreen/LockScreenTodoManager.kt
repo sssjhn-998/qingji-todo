@@ -129,7 +129,17 @@ object LockScreenTodoManager {
         forceRepush: Boolean
     ): Boolean {
         val now = System.currentTimeMillis()
-        val overdueCount = pending.count { DateTimeUtil.isOverdue(it.dueAtMillis, false, now) }
+        val orderedPending = DateTimeUtil.groupByDayPeriod(pending).flatMap { it.items }
+        val overdueCount = orderedPending.count { DateTimeUtil.isOverdue(it.dueAtMillis, false, now) }
+
+        fun formatLeftPeriodTime(item: TodoItem): String {
+            val due = item.dueAtMillis ?: return "全天\n未定时"
+            val period = DateTimeUtil.getDayPeriod(due)
+            val timeOnly = DateTimeUtil.formatTimeOnly(due)
+            val shortDate = DateTimeUtil.formatShortDateTag(due, now)
+            val periodPart = if (shortDate != null) "$shortDate·${period.shortLabel}" else period.shortLabel
+            return "$timeOnly\n$periodPart"
+        }
 
         val openAppIntent = PendingIntent.getActivity(
             appContext,
@@ -158,11 +168,11 @@ object LockScreenTodoManager {
             setOnClickPendingIntent(R.id.ls_collapsed_add, quickAddIntent)
             setTextViewText(R.id.ls_collapsed_count, pending.size.toString())
 
-            val topItem = pending.firstOrNull()
+            val topItem = orderedPending.firstOrNull()
             if (topItem == null) {
                 setImageViewResource(R.id.ls_collapsed_check, R.drawable.ic_widget_check_on)
                 setTextViewText(R.id.ls_collapsed_title, "今日待办已清零，点击右侧 + 新建")
-                setTextViewText(R.id.ls_collapsed_time, "锁屏小组件已就绪")
+                setTextViewText(R.id.ls_collapsed_time, "全天\n已清零")
                 setTextColor(R.id.ls_collapsed_time, subTextColor)
                 setOnClickPendingIntent(R.id.ls_collapsed_check, openAppIntent)
             } else {
@@ -172,11 +182,7 @@ object LockScreenTodoManager {
                     if (overdue) R.drawable.ic_widget_check_overdue else R.drawable.ic_widget_check_off
                 )
                 setTextViewText(R.id.ls_collapsed_title, topItem.title)
-                val timeLabel = topItem.dueAtMillis?.let { due ->
-                    val formatted = DateTimeUtil.formatDueLabel(due, now)
-                    if (overdue) "逾期 $formatted" else formatted
-                } ?: if (pending.size > 1) "还有 ${pending.size - 1} 项" else "随时处理"
-                setTextViewText(R.id.ls_collapsed_time, timeLabel)
+                setTextViewText(R.id.ls_collapsed_time, formatLeftPeriodTime(topItem))
                 setTextColor(R.id.ls_collapsed_time, if (overdue) redColor else subTextColor)
                 setOnClickPendingIntent(
                     R.id.ls_collapsed_check,
@@ -198,7 +204,7 @@ object LockScreenTodoManager {
                 setViewVisibility(R.id.ls_overdue_badge, View.GONE)
             }
 
-            if (pending.isEmpty()) {
+            if (orderedPending.isEmpty()) {
                 setViewVisibility(R.id.ls_empty_text, View.VISIBLE)
                 ROW_SLOTS.forEach { slot ->
                     setViewVisibility(slot.rowId, View.GONE)
@@ -207,7 +213,7 @@ object LockScreenTodoManager {
                 setViewVisibility(R.id.ls_more_footer, View.GONE)
             } else {
                 setViewVisibility(R.id.ls_empty_text, View.GONE)
-                val visibleItems = pending.take(ROW_SLOTS.size)
+                val visibleItems = orderedPending.take(ROW_SLOTS.size)
                 ROW_SLOTS.forEachIndexed { idx, slot ->
                     val item = visibleItems.getOrNull(idx)
                     if (item == null) {
@@ -224,17 +230,9 @@ object LockScreenTodoManager {
                         )
                         setTextViewText(slot.titleId, item.title)
 
-                        val dueText = item.dueAtMillis?.let { due ->
-                            val formatted = DateTimeUtil.formatDueLabel(due, now)
-                            if (overdue) "逾期 $formatted" else formatted
-                        }.orEmpty()
-                        if (dueText.isBlank()) {
-                            setViewVisibility(slot.timeId, View.GONE)
-                        } else {
-                            setViewVisibility(slot.timeId, View.VISIBLE)
-                            setTextViewText(slot.timeId, dueText)
-                            setTextColor(slot.timeId, if (overdue) redColor else subTextColor)
-                        }
+                        setViewVisibility(slot.timeId, View.VISIBLE)
+                        setTextViewText(slot.timeId, formatLeftPeriodTime(item))
+                        setTextColor(slot.timeId, if (overdue) redColor else subTextColor)
 
                         // 每条待办的圆圈独立绑定唯一 requestCode，防止 PendingIntent 互相覆盖
                         setOnClickPendingIntent(

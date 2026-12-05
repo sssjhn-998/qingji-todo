@@ -70,6 +70,7 @@ import com.qingji.todo.ui.theme.AppleGreenDark
 import com.qingji.todo.ui.theme.AppleRedDark
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.util.DateTimeUtil
+import com.qingji.todo.util.DayPeriod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -377,70 +378,144 @@ fun LockScreenWidgetScreen(
                             )
                         }
                     } else {
+                        val periodGroups = remember(pendingItems) { DateTimeUtil.groupByDayPeriod(pendingItems) }
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(max = 276.dp)
                         ) {
-                            itemsIndexed(pendingItems, key = { _, item -> item.id }) { idx, item ->
-                                val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, false, nowMillis)
-                                val dueLabel = item.dueAtMillis?.let {
-                                    val formatted = DateTimeUtil.formatDueLabel(it, nowMillis)
-                                    if (overdue) "逾期 $formatted" else formatted
+                            periodGroups.forEachIndexed { groupIdx, group ->
+                                val periodAccent = when (group.period) {
+                                    DayPeriod.MORNING -> Color(0xFFFFD166)
+                                    DayPeriod.AFTERNOON -> Color(0xFFFFB36B)
+                                    DayPeriod.EVENING -> Color(0xFF9F9EFF)
+                                    DayPeriod.UNSCHEDULED -> Color(0xFF8E8E93)
                                 }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onComplete(item) }
-                                        .padding(vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box(
+                                item(key = "ls_period_${group.period.name}") {
+                                    Row(
                                         modifier = Modifier
-                                            .size(21.dp)
-                                            .clip(CircleShape)
-                                            .border(
-                                                1.9.dp,
-                                                if (overdue) AppleRedDark else Color(0xFF8E8E93),
-                                                CircleShape
-                                            )
-                                    )
-                                    Spacer(modifier = Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.title,
-                                            color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            .fillMaxWidth()
+                                            .padding(top = if (groupIdx == 0) 8.dp else 10.dp, bottom = 3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(periodAccent)
                                         )
-                                        if (item.note.isNotBlank()) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = group.period.sectionLabel,
+                                            color = periodAccent,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                itemsIndexed(group.items, key = { _, item -> item.id }) { idx, item ->
+                                    val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, false, nowMillis)
+                                    val timeOnly = item.dueAtMillis?.let { DateTimeUtil.formatTimeOnly(it) }
+                                    val shortDateTag = item.dueAtMillis?.let { DateTimeUtil.formatShortDateTag(it, nowMillis) }
+                                    val periodLine = when {
+                                        timeOnly == null -> "未定时"
+                                        shortDateTag != null -> "$shortDateTag·${group.period.shortLabel}"
+                                        else -> group.period.shortLabel
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onComplete(item) }
+                                            .padding(vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        // 左侧：时间 + 上午/下午/晚上
+                                        Column(
+                                            modifier = Modifier.width(50.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
                                             Text(
-                                                text = item.note,
-                                                color = Color(0xFF8E8E93),
-                                                fontSize = 11.sp,
+                                                text = timeOnly ?: "全天",
+                                                color = if (overdue) AppleRedDark else Color.White,
+                                                fontSize = if (timeOnly != null) 13.5.sp else 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = periodLine,
+                                                color = if (overdue) AppleRedDark else periodAccent,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .width(2.dp)
+                                                .height(26.dp)
+                                                .clip(RoundedCornerShape(1.dp))
+                                                .background(if (overdue) AppleRedDark else periodAccent)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        // 中间：标题与备注
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.title,
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.Medium,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                            if (item.note.isNotBlank()) {
+                                                Text(
+                                                    text = item.note,
+                                                    color = Color(0xFF8E8E93),
+                                                    fontSize = 11.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        // 右侧：完成状态胶囊
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (overdue) Color(0x38FF453A) else Color(0x26FFFFFF)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(14.dp)
+                                                        .clip(CircleShape)
+                                                        .border(
+                                                            1.5.dp,
+                                                            if (overdue) AppleRedDark else Color(0xFFAEAEB2),
+                                                            CircleShape
+                                                        )
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = if (overdue) "已逾期" else "未完成",
+                                                    color = if (overdue) AppleRedDark else Color(0xFFE5E5EA),
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
                                         }
                                     }
-                                    if (dueLabel != null) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = dueLabel,
-                                            color = if (overdue) AppleRedDark else Color(0xFF8E8E93),
-                                            fontSize = 11.sp,
-                                            fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal
+                                    if (idx < group.items.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 70.dp),
+                                            thickness = 0.5.dp,
+                                            color = Color(0xFF2E2E32)
                                         )
                                     }
-                                }
-                                if (idx < pendingItems.lastIndex) {
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 33.dp),
-                                        thickness = 0.5.dp,
-                                        color = Color(0xFF2E2E32)
-                                    )
                                 }
                             }
                         }

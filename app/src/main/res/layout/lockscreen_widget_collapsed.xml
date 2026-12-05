@@ -8,18 +8,22 @@
     android:paddingTop="2dp"
     android:paddingBottom="2dp">
 
-    <ImageView
-        android:id="@+id/ls_collapsed_check"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:contentDescription="完成首条待办"
-        android:padding="6dp"
-        android:src="@drawable/ic_widget_check_off" />
+    <TextView
+        android:id="@+id/ls_collapsed_time"
+        android:layout_width="54dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:lineSpacingExtra="1dp"
+        android:maxLines="2"
+        android:text="19:30\n晚上"
+        android:textColor="@color/widget_preview_subtext"
+        android:textSize="10.5sp"
+        android:textStyle="bold" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="4dp"
+        android:layout_marginStart="6dp"
         android:layout_marginEnd="8dp"
         android:layout_weight="1"
         android:orientation="vertical">
@@ -47,17 +51,6 @@
                 android:textColor="@color/widget_preview_text"
                 android:textSize="12sp"
                 android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/ls_collapsed_time"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="今天 19:30"
-                android:textColor="@color/widget_preview_subtext"
-                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
@@ -74,9 +67,18 @@
     </LinearLayout>
 
     <ImageView
+        android:id="@+id/ls_collapsed_check"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:contentDescription="完成首条待办"
+        android:padding="6dp"
+        android:src="@drawable/ic_widget_check_off" />
+
+    <ImageView
         android:id="@+id/ls_collapsed_add"
         android:layout_width="28dp"
         android:layout_height="28dp"
+        android:layout_marginStart="4dp"
         android:background="@drawable/widget_preview_pill"
         android:contentDescription="快速新建待办"
         android:padding="6dp"

@@ -15,8 +15,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
 Set-Location $PSScriptRoot
 & "$PSScriptRoot\gradlew.bat" assembleRelease --no-daemon
 
-$versionName = '1.5.9'
-$versionCode = 24
+$versionName = '1.5.10'
+$versionCode = 25
 $apkName = "轻记待办-v$versionName.apk"
 Copy-Item 'app\build\outputs\apk\release\app-release.apk' $apkName -Force
 

@@ -89,19 +89,22 @@
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
-        <ImageView
-            android:id="@+id/ls_check_1"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="完成待办"
-            android:padding="4dp"
-            android:src="@drawable/ic_widget_check_off" />
+        <TextView
+            android:id="@+id/ls_time_1"
+            android:layout_width="54dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/ls_title_1"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:ellipsize="end"
@@ -109,20 +112,20 @@
             android:textColor="@color/widget_preview_text"
             android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/ls_time_1"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@color/widget_preview_subtext"
-            android:textSize="11sp" />
+        <ImageView
+            android:id="@+id/ls_check_1"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="完成待办"
+            android:padding="4dp"
+            android:src="@drawable/ic_widget_check_off" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/ls_div_2"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginStart="32dp"
+        android:layout_marginStart="60dp"
         android:background="@color/widget_preview_divider"
         android:contentDescription="@null" />
 
@@ -135,19 +138,22 @@
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
-        <ImageView
-            android:id="@+id/ls_check_2"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="完成待办"
-            android:padding="4dp"
-            android:src="@drawable/ic_widget_check_off" />
+        <TextView
+            android:id="@+id/ls_time_2"
+            android:layout_width="54dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/ls_title_2"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:ellipsize="end"
@@ -155,20 +161,20 @@
             android:textColor="@color/widget_preview_text"
             android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/ls_time_2"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@color/widget_preview_subtext"
-            android:textSize="11sp" />
+        <ImageView
+            android:id="@+id/ls_check_2"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="完成待办"
+            android:padding="4dp"
+            android:src="@drawable/ic_widget_check_off" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/ls_div_3"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginStart="32dp"
+        android:layout_marginStart="60dp"
         android:background="@color/widget_preview_divider"
         android:contentDescription="@null" />
 
@@ -181,19 +187,22 @@
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
-        <ImageView
-            android:id="@+id/ls_check_3"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="完成待办"
-            android:padding="4dp"
-            android:src="@drawable/ic_widget_check_off" />
+        <TextView
+            android:id="@+id/ls_time_3"
+            android:layout_width="54dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/ls_title_3"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:ellipsize="end"
@@ -201,20 +210,20 @@
             android:textColor="@color/widget_preview_text"
             android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/ls_time_3"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@color/widget_preview_subtext"
-            android:textSize="11sp" />
+        <ImageView
+            android:id="@+id/ls_check_3"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="完成待办"
+            android:padding="4dp"
+            android:src="@drawable/ic_widget_check_off" />
     </LinearLayout>
 
     <ImageView
         android:id="@+id/ls_div_4"
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginStart="32dp"
+        android:layout_marginStart="60dp"
         android:background="@color/widget_preview_divider"
         android:contentDescription="@null" />
 
@@ -227,19 +236,22 @@
         android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
-        <ImageView
-            android:id="@+id/ls_check_4"
-            android:layout_width="28dp"
-            android:layout_height="28dp"
-            android:contentDescription="完成待办"
-            android:padding="4dp"
-            android:src="@drawable/ic_widget_check_off" />
+        <TextView
+            android:id="@+id/ls_time_4"
+            android:layout_width="54dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:textColor="@color/widget_preview_subtext"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/ls_title_4"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
+            android:layout_marginStart="6dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
             android:ellipsize="end"
@@ -247,13 +259,13 @@
             android:textColor="@color/widget_preview_text"
             android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/ls_time_4"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textColor="@color/widget_preview_subtext"
-            android:textSize="11sp" />
+        <ImageView
+            android:id="@+id/ls_check_4"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:contentDescription="完成待办"
+            android:padding="4dp"
+            android:src="@drawable/ic_widget_check_off" />
     </LinearLayout>
 
     <TextView

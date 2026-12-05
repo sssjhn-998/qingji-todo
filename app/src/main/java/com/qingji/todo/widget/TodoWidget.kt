@@ -42,6 +42,7 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextDecoration
 import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider as GlanceColorProvider
 import com.qingji.todo.R
 import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.TodoCategory
@@ -50,6 +51,7 @@ import com.qingji.todo.data.TodoItem
 import com.qingji.todo.ui.MainActivity
 import com.qingji.todo.ui.QuickAddActivity
 import com.qingji.todo.util.DateTimeUtil
+import com.qingji.todo.util.DayPeriod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -82,7 +84,20 @@ private val AppleWidgetBlue = ColorProvider(day = Color(0xFF007AFF), night = Col
 private val AppleWidgetBlueSoft = ColorProvider(day = Color(0xFFE8F2FF), night = Color(0xFF142942))
 private val AppleWidgetPillInactive = ColorProvider(day = Color(0xFFF2F2F7), night = Color(0xFF2C2C2E))
 private val AppleWidgetRed = ColorProvider(day = Color(0xFFFF3B30), night = Color(0xFFFF453A))
+private val AppleWidgetRedSoft = ColorProvider(day = Color(0xFFFFECEB), night = Color(0xFF3A1C1A))
+private val AppleWidgetGreen = ColorProvider(day = Color(0xFF34C759), night = Color(0xFF30D158))
+private val AppleWidgetGreenSoft = ColorProvider(day = Color(0xFFE8F8ED), night = Color(0xFF173320))
+private val AppleWidgetMorning = ColorProvider(day = Color(0xFFE09100), night = Color(0xFFFFC107))
+private val AppleWidgetAfternoon = ColorProvider(day = Color(0xFFFF9500), night = Color(0xFFFF9F0A))
+private val AppleWidgetEvening = ColorProvider(day = Color(0xFF5856D6), night = Color(0xFF8E8DFF))
 private val AppleWidgetHairline = ColorProvider(day = Color(0xFFE5E5EA), night = Color(0xFF38383A))
+
+private fun DayPeriod.widgetAccent(): GlanceColorProvider = when (this) {
+    DayPeriod.MORNING -> AppleWidgetMorning
+    DayPeriod.AFTERNOON -> AppleWidgetAfternoon
+    DayPeriod.EVENING -> AppleWidgetEvening
+    DayPeriod.UNSCHEDULED -> AppleWidgetSubtle
+}
 
 @Composable
 private fun TodoWidgetContent(
@@ -110,6 +125,8 @@ private fun TodoWidgetContent(
     val pendingItems = filteredItems.filter { !it.isCompleted }
     val completedItems = filteredItems.filter { it.isCompleted }
     val recentCompleted = if (isExpanded) completedItems.take(2) else emptyList()
+    val displayItems = pendingItems + recentCompleted
+    val periodGroups = DateTimeUtil.groupByDayPeriod(displayItems)
 
     val openAppIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -236,7 +253,7 @@ private fun TodoWidgetContent(
                 .background(AppleWidgetHairline)
         ) {}
 
-        if (pendingItems.isEmpty() && recentCompleted.isEmpty()) {
+        if (periodGroups.isEmpty()) {
             Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
@@ -261,47 +278,56 @@ private fun TodoWidgetContent(
             }
         } else {
             LazyColumn(modifier = GlanceModifier.fillMaxSize()) {
-                itemsIndexed(
-                    items = pendingItems,
-                    itemId = { _, item -> item.id }
-                ) { index, item ->
-                    AppleWidgetTodoRow(
-                        context = context,
-                        item = item,
-                        isExpanded = isExpanded,
-                        isCompactWidth = isCompactWidth,
-                        showDivider = index < pendingItems.lastIndex || recentCompleted.isNotEmpty()
-                    )
-                }
-
-                if (recentCompleted.isNotEmpty()) {
-                    item(itemId = -1001L) {
-                        Box(
+                periodGroups.forEachIndexed { groupIdx, group ->
+                    val periodAccent = group.period.widgetAccent()
+                    val doneInGroup = group.items.count { it.isCompleted }
+                    item(itemId = -2000L - group.period.sortOrder) {
+                        Row(
                             modifier = GlanceModifier
                                 .fillMaxWidth()
-                                .padding(top = 6.dp, bottom = 2.dp)
+                                .padding(top = if (groupIdx == 0) 6.dp else 9.dp, bottom = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = GlanceModifier
+                                    .size(6.dp)
+                                    .background(periodAccent)
+                                    .cornerRadius(3.dp)
+                            ) {}
+                            Spacer(modifier = GlanceModifier.width(5.dp))
                             Text(
-                                text = "已完成 · ${completedItems.size}",
+                                text = group.period.sectionLabel,
+                                style = TextStyle(
+                                    color = periodAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                            Spacer(modifier = GlanceModifier.defaultWeight())
+                            Text(
+                                text = if (doneInGroup > 0) "已完成 $doneInGroup/${group.items.size}" else "${group.items.size} 项",
                                 style = TextStyle(
                                     color = AppleWidgetSubtle,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium
-                                )
+                                ),
+                                maxLines = 1
                             )
                         }
                     }
 
                     itemsIndexed(
-                        items = recentCompleted,
-                        itemId = { _, item -> item.id + 1_000_000L }
+                        items = group.items,
+                        itemId = { _, item -> item.id }
                     ) { index, item ->
                         AppleWidgetTodoRow(
                             context = context,
                             item = item,
+                            periodAccent = periodAccent,
                             isExpanded = isExpanded,
                             isCompactWidth = isCompactWidth,
-                            showDivider = index < recentCompleted.lastIndex
+                            showDivider = index < group.items.lastIndex
                         )
                     }
                 }
@@ -314,23 +340,52 @@ private fun TodoWidgetContent(
 private fun AppleWidgetTodoRow(
     context: Context,
     item: TodoItem,
+    periodAccent: GlanceColorProvider,
     isExpanded: Boolean,
     isCompactWidth: Boolean,
     showDivider: Boolean
 ) {
     val now = System.currentTimeMillis()
     val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
-    val dueLabel = item.dueAtMillis?.let { DateTimeUtil.formatDueLabel(it, now) }
+    val period = DateTimeUtil.getDayPeriod(item.dueAtMillis)
+    val timeOnly = item.dueAtMillis?.let { DateTimeUtil.formatTimeOnly(it) }
+    val shortDateTag = item.dueAtMillis?.let { DateTimeUtil.formatShortDateTag(it, now) }
+    val periodLine = when {
+        timeOnly == null -> "未定时"
+        shortDateTag != null -> "$shortDateTag·${period.shortLabel}"
+        else -> period.shortLabel
+    }
     val subs = item.subtasks()
     val subSummary = if (subs.isNotEmpty()) {
         val doneCount = subs.count { it.isDone }
         "子步骤 $doneCount/${subs.size}"
     } else null
 
-    // 防误触拆分：点击右侧标题直达编辑页，点击左侧圆圈热区原地勾选
+    // 防误触拆分：点击中间内容直达编辑页，点击右侧完成状态胶囊原地勾选
     val editIntent = Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         putExtra(MainActivity.EXTRA_EDIT_TODO_ID, item.id)
+    }
+
+    val barColor = when {
+        item.isCompleted -> AppleWidgetGreen
+        overdue -> AppleWidgetRed
+        else -> periodAccent
+    }
+    val statusBg = when {
+        item.isCompleted -> AppleWidgetGreenSoft
+        overdue -> AppleWidgetRedSoft
+        else -> AppleWidgetPillInactive
+    }
+    val statusTextColor = when {
+        item.isCompleted -> AppleWidgetGreen
+        overdue -> AppleWidgetRed
+        else -> AppleWidgetSubtle
+    }
+    val statusLabel = when {
+        item.isCompleted -> "已完成"
+        overdue -> "已逾期"
+        else -> "未完成"
     }
 
     Column(modifier = GlanceModifier.fillMaxWidth()) {
@@ -340,66 +395,117 @@ private fun AppleWidgetTodoRow(
                 .padding(vertical = if (isExpanded) 5.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // 左侧独立勾选热区（32dp 宽，防止滑动误触）
+            // 1. 左侧：时间 + 上午/下午/晚上
+            Column(
+                modifier = GlanceModifier
+                    .width(if (isCompactWidth) 44.dp else 52.dp)
+                    .clickable(actionStartActivity(editIntent)),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = timeOnly ?: "全天",
+                    style = TextStyle(
+                        color = when {
+                            item.isCompleted -> AppleWidgetDone
+                            overdue -> AppleWidgetRed
+                            else -> AppleWidgetTitle
+                        },
+                        fontSize = if (timeOnly != null) 12.5.sp else 11.5.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    maxLines = 1
+                )
+                Text(
+                    text = periodLine,
+                    style = TextStyle(
+                        color = when {
+                            item.isCompleted -> AppleWidgetDone
+                            overdue -> AppleWidgetRed
+                            else -> periodAccent
+                        },
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    maxLines = 1
+                )
+            }
+
+            Spacer(modifier = GlanceModifier.width(6.dp))
+
+            // 时段竖向指示条
             Box(
                 modifier = GlanceModifier
-                    .size(32.dp)
+                    .width(2.dp)
+                    .height(24.dp)
+                    .background(barColor)
+                    .cornerRadius(1.dp)
+            ) {}
+
+            Spacer(modifier = GlanceModifier.width(7.dp))
+
+            // 2. 中间：标题与备注（点击直达编辑）
+            Column(
+                modifier = GlanceModifier
+                    .defaultWeight()
+                    .clickable(actionStartActivity(editIntent))
+            ) {
+                Text(
+                    text = item.title,
+                    style = TextStyle(
+                        color = if (item.isCompleted) AppleWidgetDone else AppleWidgetTitle,
+                        fontSize = if (isExpanded) 13.5.sp else 12.5.sp,
+                        fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
+                        textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                    ),
+                    maxLines = 1
+                )
+
+                if (isExpanded && !item.isCompleted) {
+                    val subLine = subSummary ?: item.note.takeIf { it.isNotBlank() }
+                    if (subLine != null) {
+                        Text(
+                            text = subLine,
+                            style = TextStyle(color = AppleWidgetSubtle, fontSize = 10.5.sp),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = GlanceModifier.width(6.dp))
+
+            // 3. 右侧：独立完成状态区（点击原地切换完成状态）
+            Row(
+                modifier = GlanceModifier
+                    .background(statusBg)
+                    .cornerRadius(10.dp)
                     .clickable(
                         actionRunCallback<ToggleTodoAction>(
                             actionParametersOf(TodoWidgetActionKeys.TodoId to item.id)
                         )
-                    ),
-                contentAlignment = Alignment.CenterStart
+                    )
+                    .padding(horizontal = if (isCompactWidth) 6.dp else 7.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Image(
                     provider = ImageProvider(
-                        if (item.isCompleted) R.drawable.ic_widget_check_on
-                        else R.drawable.ic_widget_check_off
-                    ),
-                    contentDescription = if (item.isCompleted) "已完成" else "标记完成",
-                    modifier = GlanceModifier.size(19.dp)
-                )
-            }
-
-            // 右侧内容区点击进入该条目编辑
-            Row(
-                modifier = GlanceModifier
-                    .defaultWeight()
-                    .clickable(actionStartActivity(editIntent)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = item.title,
-                        style = TextStyle(
-                            color = if (item.isCompleted) AppleWidgetDone else AppleWidgetTitle,
-                            fontSize = if (isExpanded) 14.sp else 13.sp,
-                            fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
-                            textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None
-                        ),
-                        maxLines = 1
-                    )
-
-                    if (isExpanded && !item.isCompleted) {
-                        val subLine = subSummary ?: item.note.takeIf { it.isNotBlank() }
-                        if (subLine != null) {
-                            Text(
-                                text = subLine,
-                                style = TextStyle(color = AppleWidgetSubtle, fontSize = 11.sp),
-                                maxLines = 1
-                            )
+                        when {
+                            item.isCompleted -> R.drawable.ic_widget_check_on
+                            overdue -> R.drawable.ic_widget_check_overdue
+                            else -> R.drawable.ic_widget_check_off
                         }
-                    }
-                }
-
-                if (dueLabel != null && !item.isCompleted && !isCompactWidth) {
-                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    ),
+                    contentDescription = statusLabel,
+                    modifier = GlanceModifier.size(14.dp)
+                )
+                if (!isCompactWidth) {
+                    Spacer(modifier = GlanceModifier.width(4.dp))
                     Text(
-                        text = if (overdue) "逾期 $dueLabel" else dueLabel,
+                        text = statusLabel,
                         style = TextStyle(
-                            color = if (overdue) AppleWidgetRed else AppleWidgetSubtle,
-                            fontSize = 11.sp,
-                            fontWeight = if (overdue) FontWeight.Medium else FontWeight.Normal
+                            color = statusTextColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
                         ),
                         maxLines = 1
                     )
@@ -411,7 +517,7 @@ private fun AppleWidgetTodoRow(
             Box(
                 modifier = GlanceModifier
                     .fillMaxWidth()
-                    .padding(start = 32.dp)
+                    .padding(start = if (isCompactWidth) 58.dp else 66.dp)
                     .height(1.dp)
                     .background(AppleWidgetHairline)
             ) {}
