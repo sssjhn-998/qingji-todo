@@ -1,0 +1,8 @@
+{
+    "versionCode":  25,
+    "versionName":  "1.5.10",
+    "releaseNotes":  "1. 桌面小组件（4×2 / 4×4）同步升级按「上午 / 下午 / 晚上 / 全天」自动时段分组，并改为左侧时间与上下午、右侧完成状态胶囊（点击右侧原地勾选、点击中间进入编辑）\n2. 锁屏液态毛玻璃小组件及锁屏兜底卡片同步支持按「上午 / 下午 / 晚上 / 全天」分组与左侧时间上下午、右侧完成状态排版",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.10.apk",
+    "sha256":  "936b55b5b4c08ecf6774ae429d030454350611dbb96d5628086a8be0ee7068a4",
+    "forceUpdate":  false
+}
