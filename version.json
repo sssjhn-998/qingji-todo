@@ -1,0 +1,8 @@
+{
+    "versionCode":  24,
+    "versionName":  "1.5.9",
+    "releaseNotes":  "1. 待办清单升级按「上午 / 下午 / 晚上 / 全天」自动时段分组，并显示各时段完成进度\n2. 优化待办条目三栏排版：左侧清晰展示时间与「上午 / 下午 / 晚上」（非今天自动补充日期短标），右侧展示「已完成 / 未完成 / 已逾期」状态胶囊，点击右侧即可一键切换完成状态",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.9.apk",
+    "sha256":  "9bd296b0f5a552beb35ffffd6ab659765cf49d76cb90c72215448db854503d52",
+    "forceUpdate":  false
+}
