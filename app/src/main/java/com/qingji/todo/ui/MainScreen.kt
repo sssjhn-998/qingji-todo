@@ -35,11 +35,14 @@ import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -97,6 +100,8 @@ import com.qingji.todo.ui.theme.AppleOrangeDark
 import com.qingji.todo.ui.theme.AppleRed
 import com.qingji.todo.ui.theme.AppleRedDark
 import com.qingji.todo.util.DateTimeUtil
+import com.qingji.todo.util.DayPeriod
+import com.qingji.todo.util.TodoPeriodGroup
 import com.qingji.todo.vivo.CheckableSetting
 import com.qingji.todo.vivo.OriginOsHealthStatus
 import com.qingji.todo.vivo.PermissionVerificationFeedback
@@ -482,9 +487,9 @@ fun MainScreen(
                 }
             }
 
-            // 4. Apple 纯净分组列表（去掉垃圾桶图标，支持左滑删除 / 右滑顺延1天）
-            item(key = "apple_grouped_list") {
-                if (uiState.visibleItems.isEmpty()) {
+            // 4. Apple 按时段分组列表（上午 / 下午 / 晚上 / 全天未设时间；左侧时间上下午，右侧完成状态）
+            if (uiState.visibleItems.isEmpty()) {
+                item(key = "apple_empty_card") {
                     AppleEmptyCard(
                         filter = uiState.filter,
                         onCreateClick = {
@@ -492,46 +497,65 @@ fun MainScreen(
                             showEditor = true
                         }
                     )
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            uiState.visibleItems.forEachIndexed { index, item ->
-                                key(item.id) {
-                                    SwipeableAppleTodoRow(
-                                        item = item,
-                                        redAccent = redAccent,
-                                        orangeAccent = orangeAccent,
-                                        onToggle = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onToggleComplete(item.id)
-                                        },
-                                        onClick = {
-                                            editingItem = item
-                                            showEditor = true
-                                        },
-                                        onSwipeDelete = { handleDeleteWithUndo(item) },
-                                        onSwipePostpone = { handlePostpone(item) }
-                                    )
-                                    if (index < uiState.visibleItems.lastIndex) {
-                                        HorizontalDivider(
-                                            modifier = Modifier.padding(start = 52.dp),
-                                            thickness = 0.5.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant
-                                        )
+                }
+            } else {
+                val periodGroups = DateTimeUtil.groupByDayPeriod(uiState.visibleItems)
+                periodGroups.forEach { group ->
+                    item(key = "period_${group.period.name}") {
+                        val periodAccent = group.period.accentColor(
+                            dark = dark,
+                            orangeAccent = orangeAccent,
+                            mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PeriodSectionHeader(
+                                group = group,
+                                accentColor = periodAccent
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    group.items.forEachIndexed { index, item ->
+                                        key(item.id) {
+                                            SwipeableAppleTodoRow(
+                                                item = item,
+                                                periodAccent = periodAccent,
+                                                greenAccent = greenAccent,
+                                                redAccent = redAccent,
+                                                orangeAccent = orangeAccent,
+                                                onToggle = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleComplete(item.id)
+                                                },
+                                                onClick = {
+                                                    editingItem = item
+                                                    showEditor = true
+                                                },
+                                                onSwipeDelete = { handleDeleteWithUndo(item) },
+                                                onSwipePostpone = { handlePostpone(item) }
+                                            )
+                                            if (index < group.items.lastIndex) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(start = 82.dp, end = 16.dp),
+                                                    thickness = 0.5.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                item(key = "swipe_hint") {
                     Text(
-                        text = "提示：右滑顺延 1 天 · 左滑删除（支持撤销）",
+                        text = "提示：点击右侧状态可快速切换完成 · 右滑顺延 1 天 · 左滑删除（支持撤销）",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.padding(start = 6.dp)
@@ -657,10 +681,76 @@ private fun CategoryPill(
     }
 }
 
+private fun DayPeriod.accentColor(
+    dark: Boolean,
+    orangeAccent: Color,
+    mutedColor: Color
+): Color = when (this) {
+    DayPeriod.MORNING -> if (dark) Color(0xFFFFC107) else Color(0xFFE09100)
+    DayPeriod.AFTERNOON -> orangeAccent
+    DayPeriod.EVENING -> if (dark) Color(0xFF8E8DFF) else Color(0xFF5856D6)
+    DayPeriod.UNSCHEDULED -> mutedColor
+}
+
+private fun DayPeriod.icon(): ImageVector = when (this) {
+    DayPeriod.MORNING -> Icons.Rounded.WbSunny
+    DayPeriod.AFTERNOON -> Icons.Rounded.LightMode
+    DayPeriod.EVENING -> Icons.Rounded.NightsStay
+    DayPeriod.UNSCHEDULED -> Icons.Rounded.Schedule
+}
+
+@Composable
+private fun PeriodSectionHeader(
+    group: TodoPeriodGroup,
+    accentColor: Color
+) {
+    val doneCount = group.items.count { it.isCompleted }
+    val totalCount = group.items.size
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = group.period.icon(),
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = group.period.sectionLabel,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+        Text(
+            text = if (doneCount > 0) "已完成 $doneCount/$totalCount" else "$totalCount 项",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeableAppleTodoRow(
     item: TodoItem,
+    periodAccent: Color,
+    greenAccent: Color,
     redAccent: Color,
     orangeAccent: Color,
     onToggle: () -> Unit,
@@ -727,80 +817,145 @@ private fun SwipeableAppleTodoRow(
             }
         }
     ) {
-        AppleTodoRowContent(item = item, onToggle = onToggle, onClick = onClick)
+        AppleTodoRowContent(
+            item = item,
+            periodAccent = periodAccent,
+            greenAccent = greenAccent,
+            redAccent = redAccent,
+            onToggle = onToggle,
+            onClick = onClick
+        )
     }
 }
 
 @Composable
 private fun AppleTodoRowContent(
     item: TodoItem,
+    periodAccent: Color,
+    greenAccent: Color,
+    redAccent: Color,
     onToggle: () -> Unit,
     onClick: () -> Unit
 ) {
     val now = System.currentTimeMillis()
     val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
-    val dueText = item.dueAtMillis?.let { DateTimeUtil.formatDueLabel(it, now) }
+    val period = DateTimeUtil.getDayPeriod(item.dueAtMillis)
+    val timeOnly = item.dueAtMillis?.let { DateTimeUtil.formatTimeOnly(it) }
+    val shortDateTag = item.dueAtMillis?.let { DateTimeUtil.formatShortDateTag(it, now) }
     val repeat = item.repeatEnum()
     val category = item.categoryEnum()
     val subtasks = remember(item.subtasksJson) { item.subtasks() }
 
-    val ringColor by animateColorAsState(
+    val statusColor by animateColorAsState(
         targetValue = when {
-            item.isCompleted -> MaterialTheme.colorScheme.primary
-            overdue -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            item.isCompleted -> greenAccent
+            overdue -> redAccent
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
-        label = "apple_radio_ring"
+        label = "apple_status_color"
     )
+    val statusBgColor by animateColorAsState(
+        targetValue = when {
+            item.isCompleted -> greenAccent.copy(alpha = 0.13f)
+            overdue -> redAccent.copy(alpha = 0.11f)
+            else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.08f)
+        },
+        label = "apple_status_bg"
+    )
+    val indicatorBarColor = when {
+        item.isCompleted -> greenAccent.copy(alpha = 0.45f)
+        overdue -> redAccent
+        else -> periodAccent
+    }
+    val timePrimaryColor = when {
+        item.isCompleted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+        overdue -> redAccent
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val periodTagColor = when {
+        item.isCompleted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        overdue -> redAccent
+        else -> periodAccent
+    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick)
-            .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-        verticalAlignment = Alignment.Top
+            .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onToggle),
-            contentAlignment = Alignment.Center
+        // 1. 左侧：时间 + 上午/下午/晚上（非今天时补充日期短标）
+        Column(
+            modifier = Modifier.width(56.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(22.dp)
-                    .clip(CircleShape)
-                    .border(1.8.dp, ringColor, CircleShape)
-                    .padding(3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (item.isCompleted) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Check, contentDescription = "已完成", tint = Color.White, modifier = Modifier.size(11.dp))
-                    }
+            if (timeOnly != null) {
+                Text(
+                    text = timeOnly,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    color = timePrimaryColor,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = period.shortLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = periodTagColor,
+                    maxLines = 1
+                )
+                if (shortDateTag != null) {
+                    Text(
+                        text = shortDateTag,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (overdue) redAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1
+                    )
                 }
+            } else {
+                Text(
+                    text = "全天",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (item.isCompleted) 0.55f else 0.85f),
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = "未定时",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-        Column(
+        // 时段竖向色条
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .padding(top = 5.dp)
+                .width(2.5.dp)
+                .height(34.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(indicatorBarColor)
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        // 2. 中间：待办标题、备注与辅助标签
+        Column(
+            modifier = Modifier.weight(1f)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = item.title,
-                    fontSize = 16.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Medium,
                     color = if (item.isCompleted) {
                         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
@@ -810,10 +965,10 @@ private fun AppleTodoRowContent(
                     textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (category != TodoCategory.GENERAL) {
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
                             .size(7.dp)
@@ -827,42 +982,40 @@ private fun AppleTodoRowContent(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = item.note,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (item.isCompleted) 0.55f else 0.9f),
+                    fontSize = 12.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (item.isCompleted) 0.55f else 0.88f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
-            if (dueText != null || subtasks.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(5.dp))
-                val timeColor = when {
-                    item.isCompleted -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                    overdue -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
+            val showMeta = item.reminderEnabled || repeat != RepeatRule.NONE || subtasks.isNotEmpty()
+            if (showMeta) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (dueText != null) {
+                    if (item.reminderEnabled) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (item.reminderEnabled) {
-                                Icon(Icons.Rounded.Alarm, null, tint = timeColor, modifier = Modifier.size(13.dp))
-                                Spacer(modifier = Modifier.width(3.dp))
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Alarm,
+                                contentDescription = null,
+                                tint = if (overdue) redAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
                             Text(
-                                text = if (overdue) "已逾期 · $dueText" else dueText,
-                                fontSize = 12.sp,
-                                fontWeight = if (overdue) FontWeight.SemiBold else FontWeight.Normal,
-                                color = timeColor
+                                text = "提醒",
+                                fontSize = 11.sp,
+                                color = if (overdue) redAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                             )
                         }
                     }
 
                     if (repeat != RepeatRule.NONE) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Repeat, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Rounded.Repeat, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = repeat.label,
@@ -876,7 +1029,7 @@ private fun AppleTodoRowContent(
                     if (subtasks.isNotEmpty()) {
                         val doneCount = subtasks.count { it.isDone }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.Checklist, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Rounded.Checklist, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(12.dp))
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = "$doneCount/${subtasks.size}",
@@ -886,6 +1039,58 @@ private fun AppleTodoRowContent(
                         }
                     }
                 }
+            }
+        }
+
+        Spacer(modifier = Modifier.width(8.dp))
+
+        // 3. 右侧：完成状态胶囊（点击直接切换完成/未完成）
+        Surface(
+            onClick = onToggle,
+            shape = RoundedCornerShape(12.dp),
+            color = statusBgColor
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, statusColor, CircleShape)
+                        .padding(2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (item.isCompleted) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape)
+                                .background(greenAccent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "已完成",
+                                tint = Color.White,
+                                modifier = Modifier.size(9.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = when {
+                        item.isCompleted -> "已完成"
+                        overdue -> "已逾期"
+                        else -> "未完成"
+                    },
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = statusColor,
+                    maxLines = 1
+                )
             }
         }
     }

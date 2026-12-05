@@ -28,6 +28,7 @@ if "%OS%"=="Windows_NT" setlocal
 
 if not defined JAVA_HOME if exist "D:\android-dev\jdk-17\bin\java.exe" set "JAVA_HOME=D:\android-dev\jdk-17"
 if not defined ANDROID_HOME if exist "D:\android-dev\android-sdk" set "ANDROID_HOME=D:\android-dev\android-sdk"
+if not defined ANDROID_SDK_ROOT if defined ANDROID_HOME set "ANDROID_SDK_ROOT=%ANDROID_HOME%"
 if not defined ANDROID_SDK_ROOT if exist "D:\android-dev\android-sdk" set "ANDROID_SDK_ROOT=D:\android-dev\android-sdk"
 if not defined GRADLE_USER_HOME if exist "D:\android-dev\.gradle" set "GRADLE_USER_HOME=D:\android-dev\.gradle"
 

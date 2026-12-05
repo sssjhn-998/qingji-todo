@@ -1,17 +1,23 @@
 package com.qingji.todo
 
 import com.qingji.todo.data.RepeatRule
+import com.qingji.todo.data.TodoItem
 import com.qingji.todo.island.CutoutGeometryCalculator
 import com.qingji.todo.island.IslandGestureClassifier
 import com.qingji.todo.island.IslandGestureResult
 import com.qingji.todo.island.IslandPlacementCalculator
 import com.qingji.todo.lockscreen.LockScreenVisibilityGuard
 import com.qingji.todo.ota.OtaUpdateManager
+import com.qingji.todo.util.DateTimeUtil
+import com.qingji.todo.util.DayPeriod
 import com.qingji.todo.util.NaturalLanguageTodoParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 class IslandAndOtaTest {
 
@@ -126,5 +132,44 @@ class IslandAndOtaTest {
         assertNotNull(parsed2)
         assertEquals("打卡", parsed2!!.cleanedTitle)
         assertEquals(RepeatRule.WEEKDAYS, parsed2.repeatRule)
+    }
+
+    @Test
+    fun dayPeriodClassifiesMorningAfternoonEveningAndGroupsInOrder() {
+        val zone = ZoneId.of("Asia/Shanghai")
+        fun ts(day: Int, hour: Int, minute: Int): Long =
+            LocalDateTime.of(2026, 12, day, hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(DayPeriod.MORNING, DateTimeUtil.getDayPeriod(ts(5, 0, 0), zone))
+        assertEquals(DayPeriod.MORNING, DateTimeUtil.getDayPeriod(ts(5, 11, 59), zone))
+        assertEquals(DayPeriod.AFTERNOON, DateTimeUtil.getDayPeriod(ts(5, 12, 0), zone))
+        assertEquals(DayPeriod.AFTERNOON, DateTimeUtil.getDayPeriod(ts(5, 17, 59), zone))
+        assertEquals(DayPeriod.EVENING, DateTimeUtil.getDayPeriod(ts(5, 18, 0), zone))
+        assertEquals(DayPeriod.EVENING, DateTimeUtil.getDayPeriod(ts(5, 23, 59), zone))
+        assertEquals(DayPeriod.UNSCHEDULED, DateTimeUtil.getDayPeriod(null, zone))
+
+        val now = ts(5, 10, 0)
+        assertEquals("09:30", DateTimeUtil.formatTimeOnly(ts(5, 9, 30), zone))
+        assertNull(DateTimeUtil.formatShortDateTag(ts(5, 14, 0), now, zone))
+        assertEquals("明天", DateTimeUtil.formatShortDateTag(ts(6, 9, 0), now, zone))
+        assertEquals("昨天", DateTimeUtil.formatShortDateTag(ts(4, 20, 0), now, zone))
+
+        val items = listOf(
+            TodoItem(id = 1, title = "晚间复盘", dueAtMillis = ts(5, 21, 0), isCompleted = false),
+            TodoItem(id = 2, title = "无定时灵感", dueAtMillis = null, isCompleted = false),
+            TodoItem(id = 3, title = "上午已完成", dueAtMillis = ts(5, 8, 0), isCompleted = true),
+            TodoItem(id = 4, title = "下午开会", dueAtMillis = ts(5, 15, 30), isCompleted = false),
+            TodoItem(id = 5, title = "上午晨会", dueAtMillis = ts(5, 9, 30), isCompleted = false)
+        )
+        val groups = DateTimeUtil.groupByDayPeriod(items, zone)
+        assertEquals(
+            listOf(DayPeriod.MORNING, DayPeriod.AFTERNOON, DayPeriod.EVENING, DayPeriod.UNSCHEDULED),
+            groups.map { it.period }
+        )
+        // 上午分组内未完成排在已完成前
+        assertEquals(listOf(5L, 3L), groups[0].items.map { it.id })
+        assertEquals(listOf(4L), groups[1].items.map { it.id })
+        assertEquals(listOf(1L), groups[2].items.map { it.id })
+        assertEquals(listOf(2L), groups[3].items.map { it.id })
     }
 }

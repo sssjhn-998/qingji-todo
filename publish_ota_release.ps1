@@ -1,7 +1,7 @@
 ﻿param(
-    [string]$Version = "1.5.8",
-    [int]$VersionCode = 23,
-    [string]$Notes = "1. 新增「不在最近任务中显示（防误划清理）」开关（默认开启）：使用 Android 官方 AppTask.setExcludeFromRecents，退回桌面后自动隐藏多任务卡片，避免日常一键清理或划后台时误杀轻记待办导致锁屏小组件与灵动岛掉线；随时可在设置页自由开关",
+    [string]$Version = "1.5.9",
+    [int]$VersionCode = 24,
+    [string]$Notes = "1. 待办清单升级按「上午 / 下午 / 晚上 / 全天」自动时段分组，并显示各时段完成进度`n2. 优化待办条目三栏排版：左侧清晰展示时间与「上午 / 下午 / 晚上」（非今天自动补充日期短标），右侧展示「已完成 / 未完成 / 已逾期」状态胶囊，点击右侧即可一键切换完成状态",
     [switch]$SkipBuild
 )
 

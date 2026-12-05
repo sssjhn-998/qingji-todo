@@ -1,15 +1,22 @@
 ﻿$ErrorActionPreference = 'Stop'
-$env:JAVA_HOME = 'D:\android-dev\jdk-17'
-$env:ANDROID_HOME = 'D:\android-dev\android-sdk'
-$env:ANDROID_SDK_ROOT = 'D:\android-dev\android-sdk'
-$env:GRADLE_USER_HOME = 'D:\android-dev\.gradle'
-$env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;D:\android-dev\gradle-8.9\bin;$env:PATH"
+if (-not $env:JAVA_HOME -or -not (Test-Path $env:JAVA_HOME)) {
+    if (Test-Path 'D:\android-dev\jdk-17') { $env:JAVA_HOME = 'D:\android-dev\jdk-17' }
+}
+if (-not $env:ANDROID_HOME -or -not (Test-Path $env:ANDROID_HOME)) {
+    if (Test-Path "$env:LOCALAPPDATA\Android\Sdk") {
+        $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+    } elseif (Test-Path 'D:\android-dev\android-sdk') {
+        $env:ANDROID_HOME = 'D:\android-dev\android-sdk'
+    }
+}
+$env:ANDROID_SDK_ROOT = $env:ANDROID_HOME
+$env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
 
 Set-Location $PSScriptRoot
-& 'D:\android-dev\gradle-8.9\bin\gradle.bat' assembleRelease --no-daemon
+& "$PSScriptRoot\gradlew.bat" assembleRelease --no-daemon
 
-$versionName = '1.5.8'
-$versionCode = 23
+$versionName = '1.5.9'
+$versionCode = 24
 $apkName = "轻记待办-v$versionName.apk"
 Copy-Item 'app\build\outputs\apk\release\app-release.apk' $apkName -Force
 
