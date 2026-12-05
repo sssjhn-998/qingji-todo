@@ -1,0 +1,8 @@
+{
+    "versionCode":  26,
+    "versionName":  "1.5.11",
+    "releaseNotes":  "1. 新增「轻记待办 · 4×4 分组清单」独立桌面小组件规格，与「4×2 紧凑卡片」并列可选，支持工作/生活/购物分组切换与三档透明\n2. 移除系统控制中心磁贴配置，整体更纯净轻量化",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.11.apk",
+    "sha256":  "d91a37422a681fdb4fd4493318080a5fa5f41f66093a07eda99d6cb5e29302f0",
+    "forceUpdate":  false
+}
