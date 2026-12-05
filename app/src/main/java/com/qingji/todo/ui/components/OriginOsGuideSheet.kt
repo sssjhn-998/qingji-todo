@@ -191,7 +191,7 @@ fun OriginOsGuideContent(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "每点击一项权限并返回后将自动回检状态；下拉系统控制中心可添加「轻记快记」磁贴。",
+            text = "每点击一项权限并返回后将自动回检状态；桌面支持添加 4×2 紧凑卡片与 4×4 分组清单两种规格小组件。",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
@@ -486,7 +486,7 @@ fun OriginOsGuideContent(
                     } else {
                         "添加桌面 / 锁屏小组件"
                     },
-                    subtitle = "点圆圈勾选、点文字进编辑，4×4 支持分组切换",
+                    subtitle = "桌面组件库已提供 4×2 紧凑卡片与 4×4 分组清单两种规格",
                     statusText = if (status.widgetPinnedCount > 0) "已添加" else "去添加",
                     statusColor = if (status.widgetPinnedCount > 0) green else blue,
                     onClick = { onLaunchSettingCheck(CheckableSetting.PIN_WIDGET) }

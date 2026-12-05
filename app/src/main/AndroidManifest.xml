@@ -95,18 +95,6 @@
                 android:value="Display Apple-style to-do widget overlay on lock screen when screen wakes" />
         </service>
 
-        <!-- 系统下拉控制中心「轻记快记」磁贴 -->
-        <service
-            android:name=".tile.QuickAddTileService"
-            android:exported="true"
-            android:icon="@drawable/ic_notification_todo"
-            android:label="轻记快记"
-            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
-            <intent-filter>
-                <action android:name="android.service.quicksettings.action.QS_TILE" />
-            </intent-filter>
-        </service>
-
         <!-- OTA 安装包 FileProvider -->
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -118,7 +106,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- 桌面与锁屏小组件 Receiver (Jetpack Glance) -->
+        <!-- 桌面与锁屏小组件 Receiver：4×2 紧凑卡片 (Jetpack Glance) -->
         <receiver
             android:name=".widget.TodoWidgetReceiver"
             android:exported="true"
@@ -129,6 +117,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/todo_widget_info" />
+        </receiver>
+
+        <!-- 桌面与锁屏小组件 Receiver：4×4 分组清单 (Jetpack Glance) -->
+        <receiver
+            android:name=".widget.TodoWidgetLargeReceiver"
+            android:exported="true"
+            android:label="@string/widget_large_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/todo_widget_large_info" />
         </receiver>
 
         <!-- 准时提醒闹钟触发 Receiver（同步触发灵动岛与通知） -->

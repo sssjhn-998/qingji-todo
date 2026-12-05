@@ -5,10 +5,16 @@ import androidx.glance.appwidget.updateAll
 
 object WidgetUpdater {
     suspend fun refreshAll(context: Context) {
+        val appContext = context.applicationContext
         try {
-            TodoWidget().updateAll(context.applicationContext)
+            TodoWidget().updateAll(appContext)
         } catch (_: Exception) {
-            // 如果桌面暂未添加任何小组件，安全忽略
+            // 如果桌面暂未添加 4×2 小组件，安全忽略
+        }
+        try {
+            TodoWidgetLarge().updateAll(appContext)
+        } catch (_: Exception) {
+            // 如果桌面暂未添加 4×4 小组件，安全忽略
         }
     }
 }

@@ -55,7 +55,9 @@ import com.qingji.todo.util.DayPeriod
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class TodoWidget : GlanceAppWidget() {
+open class TodoWidget(
+    private val forceExpanded: Boolean? = null
+) : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
 
@@ -71,11 +73,15 @@ class TodoWidget : GlanceAppWidget() {
                 context = context,
                 items = allItems,
                 opacityPercent = opacityPercent,
-                categoryFilter = categoryFilter
+                categoryFilter = categoryFilter,
+                forceExpanded = forceExpanded
             )
         }
     }
 }
+
+/** 专属 4×4 分组切换大卡片小组件 */
+class TodoWidgetLarge : TodoWidget(forceExpanded = true)
 
 private val AppleWidgetTitle = ColorProvider(day = Color(0xFF1C1C1E), night = Color(0xFFFFFFFF))
 private val AppleWidgetSubtle = ColorProvider(day = Color(0xFF8E8E93), night = Color(0xFF8E8E93))
@@ -104,10 +110,11 @@ private fun TodoWidgetContent(
     context: Context,
     items: List<TodoItem>,
     opacityPercent: Int,
-    categoryFilter: String
+    categoryFilter: String,
+    forceExpanded: Boolean? = null
 ) {
     val size = LocalSize.current
-    val isExpanded = size.height >= 210.dp
+    val isExpanded = forceExpanded ?: (size.height >= 210.dp)
     val isCompactWidth = size.width < 220.dp
 
     val alpha = (opacityPercent / 100f).coerceIn(0.65f, 1.0f)

@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">轻记待办</string>
-    <string name="widget_name">轻记待办卡片</string>
-    <string name="widget_description">适配 OriginOS 圆角卡片，支持桌面直接勾选完成与一键快速新建待办，可自由缩放为 4×2 或 4×4。</string>
+    <string name="widget_name">轻记待办 · 4×2 紧凑卡片</string>
+    <string name="widget_description">4×2 紧凑桌面待办卡片，支持原地勾选完成与一键快速新建，也可自由缩放。</string>
+    <string name="widget_large_name">轻记待办 · 4×4 分组清单</string>
+    <string name="widget_large_description">4×4 完整桌面待办清单，支持工作/生活/购物分组切换、子步骤进度预览与三档背景透明。</string>
     <string name="accessibility_island_label">轻记待办 · 灵动岛顶层置顶</string>
     <string name="accessibility_island_desc">仅用于启用 Android 官方 TYPE_ACCESSIBILITY_OVERLAY 最高优先级图层，使灵动岛能够绘制在系统状态栏之上并贴合前置摄像头挖孔；绝不读取、收集或监听任何屏幕内容。</string>
 </resources>

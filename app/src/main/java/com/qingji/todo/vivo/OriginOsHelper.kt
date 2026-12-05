@@ -17,6 +17,7 @@ import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.island.IslandAccessibilityService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
 import com.qingji.todo.reminder.ReminderScheduler
+import com.qingji.todo.widget.TodoWidgetLargeReceiver
 import com.qingji.todo.widget.TodoWidgetReceiver
 
 enum class CheckableSetting(val displayName: String, val retryHint: String) {
@@ -116,7 +117,8 @@ object OriginOsHelper {
 
         val widgetCount = try {
             val awm = AppWidgetManager.getInstance(context)
-            awm.getAppWidgetIds(ComponentName(context, TodoWidgetReceiver::class.java)).size
+            awm.getAppWidgetIds(ComponentName(context, TodoWidgetReceiver::class.java)).size +
+                awm.getAppWidgetIds(ComponentName(context, TodoWidgetLargeReceiver::class.java)).size
         } catch (_: Exception) {
             0
         }

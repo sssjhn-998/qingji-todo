@@ -1158,7 +1158,7 @@ private fun AppleEmptyCard(
     val (title, subtitle) = when (filter) {
         TodoFilter.TODAY -> "今天没有到期提醒" to "享受专注的一天，或点击右下角新建"
         TodoFilter.SCHEDULED -> "暂无定时计划" to "输入“明天下午3点开会”可智能解析提醒时间"
-        TodoFilter.ALL -> "暂无提醒事项" to "点击右下角「新提醒」或下拉控制中心「轻记快记」磁贴记录"
+        TodoFilter.ALL -> "暂无提醒事项" to "点击右下角「新提醒」或桌面小组件「+」快速记录"
         TodoFilter.COMPLETED -> "暂无已完成事项" to "勾选完成后的待办将收纳在这里"
     }
 
