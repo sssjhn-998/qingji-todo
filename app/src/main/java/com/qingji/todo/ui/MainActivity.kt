@@ -49,6 +49,8 @@ import com.qingji.todo.lockscreen.LockScreenWidgetActivity
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
 import com.qingji.todo.ota.OtaUpdateManager
+import com.qingji.todo.reminder.CalendarSyncManager
+import com.qingji.todo.reminder.SystemAlarmHelper
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.vivo.CheckableSetting
 import com.qingji.todo.vivo.OriginOsHealthStatus
@@ -83,6 +85,8 @@ class MainActivity : ComponentActivity() {
     private var pendingSettingCheck: CheckableSetting? = null
     private var widgetCountBeforePin: Int = 0
     private var pendingInstallApk: File? = null
+    private var pendingCalendarPermissionCallback: ((Boolean) -> Unit)? = null
+    private var calendarSyncInProgress by mutableStateOf(false)
 
     private var otaUiState by mutableStateOf<OtaUiState>(OtaUiState.Idle)
     private var otaFeedUrl by mutableStateOf("")
@@ -95,6 +99,22 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             verifyPendingSettingIfAny()
             viewModel.refreshExternalSurfaces()
+        }
+
+    private val calendarPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+            val granted = CalendarSyncManager.hasCalendarPermissions(this)
+            healthStatus = OriginOsHelper.inspectStatus(this)
+            if (!granted) {
+                Toast.makeText(
+                    this,
+                    "未授予日历权限，可在「设置 → 系统日历读写权限」开启（不影响正常保存待办）",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            val callback = pendingCalendarPermissionCallback
+            pendingCalendarPermissionCallback = null
+            callback?.invoke(granted)
         }
 
     private val exportBackupLauncher =
@@ -203,6 +223,7 @@ class MainActivity : ComponentActivity() {
                     otaUiState = otaUiState,
                     otaFeedUrl = otaFeedUrl,
                     otaAutoPushEnabled = otaAutoPushEnabled,
+                    calendarSyncInProgress = calendarSyncInProgress,
                     onDismissStartupDialog = { showStartupPermissionDialog = false },
                     onSetShowSettingsSheet = { showSettingsSheet = it },
                     onConfirmVivoBackground = { confirmed ->
@@ -277,6 +298,60 @@ class MainActivity : ComponentActivity() {
                             if (enabled) "✓ 已开启后台防误划，退回桌面后不再出现在最近任务列表" else "已关闭后台隐藏，最近任务将正常显示轻记待办",
                             Toast.LENGTH_SHORT
                         ).show()
+                    },
+                    onToggleCalendarDefaultSync = { enabled ->
+                        if (enabled) {
+                            requestCalendarPermissionIfNeeded { granted ->
+                                if (granted) {
+                                    AppPreferences.setCalendarDefaultSyncEnabled(this, true)
+                                    healthStatus = OriginOsHelper.inspectStatus(this)
+                                    Toast.makeText(this, "✓ 已开启新建定时待办默认同步到系统日历", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    AppPreferences.setCalendarDefaultSyncEnabled(this, false)
+                                    healthStatus = OriginOsHelper.inspectStatus(this)
+                                }
+                            }
+                        } else {
+                            AppPreferences.setCalendarDefaultSyncEnabled(this, false)
+                            healthStatus = OriginOsHelper.inspectStatus(this)
+                            Toast.makeText(this, "已关闭默认同步到系统日历（仍可在单条待办中单独开启）", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onSyncAllTodosToCalendar = {
+                        requestCalendarPermissionIfNeeded { granted ->
+                            if (!granted) return@requestCalendarPermissionIfNeeded
+                            if (calendarSyncInProgress) return@requestCalendarPermissionIfNeeded
+                            calendarSyncInProgress = true
+                            viewModel.syncAllPendingTodosToCalendar { result ->
+                                calendarSyncInProgress = false
+                                val msg = when {
+                                    result.totalEligible == 0 -> "当前没有未完成的定时待办需要同步"
+                                    result.calendarName == null -> "未找到可写的系统日历账户，请检查系统日历应用状态"
+                                    result.syncedCount > 0 && result.alreadySyncedCount > 0 ->
+                                        "✓ 已新同步 ${result.syncedCount} 条，更新 ${result.alreadySyncedCount} 条至「${result.calendarName}」"
+                                    result.syncedCount > 0 ->
+                                        "✓ 已成功同步 ${result.syncedCount} 条待办至「${result.calendarName}」"
+                                    result.alreadySyncedCount > 0 ->
+                                        "✓ ${result.alreadySyncedCount} 条定时待办均已在「${result.calendarName}」中保持最新"
+                                    else -> "同步失败，请确认日历权限与系统日历可用"
+                                }
+                                Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    },
+                    onRequestCalendarPermission = { onResult ->
+                        requestCalendarPermissionIfNeeded(onResult)
+                    },
+                    onAddSystemAlarm = { title, dueAtMillis, repeatRule ->
+                        val result = SystemAlarmHelper.setSystemAlarm(
+                            context = this,
+                            title = title,
+                            dueAtMillis = dueAtMillis,
+                            repeatRule = repeatRule,
+                            preferSilent = true
+                        )
+                        Toast.makeText(this, result.message, Toast.LENGTH_SHORT).show()
+                        result.launched
                     },
                     onTestLockScreenTodo = {
                         LockScreenWakeService.syncState(this)
@@ -443,6 +518,20 @@ class MainActivity : ComponentActivity() {
         if (editId > 0L) {
             externalEditTodoId = editId
         }
+    }
+
+    private fun requestCalendarPermissionIfNeeded(onResult: (Boolean) -> Unit) {
+        if (CalendarSyncManager.hasCalendarPermissions(this)) {
+            onResult(true)
+            return
+        }
+        pendingCalendarPermissionCallback = onResult
+        calendarPermissionLauncher.launch(
+            arrayOf(
+                Manifest.permission.READ_CALENDAR,
+                Manifest.permission.WRITE_CALENDAR
+            )
+        )
     }
 
     private fun launchSettingWithVerification(setting: CheckableSetting) {

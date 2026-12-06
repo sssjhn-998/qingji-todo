@@ -8,6 +8,7 @@ import com.qingji.todo.data.SubTask
 import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.data.TodoRepository
+import com.qingji.todo.reminder.CalendarBatchSyncResult
 import com.qingji.todo.util.DateTimeUtil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -100,7 +101,9 @@ class MainViewModel(
         reminderEnabled: Boolean,
         repeatRule: RepeatRule = RepeatRule.NONE,
         category: TodoCategory = TodoCategory.GENERAL,
-        subtasks: List<SubTask> = emptyList()
+        subtasks: List<SubTask> = emptyList(),
+        syncToCalendar: Boolean = false,
+        systemAlarmAdded: Boolean = false
     ) {
         viewModelScope.launch {
             repository.addTodo(
@@ -110,8 +113,17 @@ class MainViewModel(
                 reminderEnabled = reminderEnabled,
                 repeatRule = repeatRule,
                 category = category,
-                subtasks = subtasks
+                subtasks = subtasks,
+                syncToCalendar = syncToCalendar,
+                systemAlarmAdded = systemAlarmAdded
             )
+        }
+    }
+
+    fun syncAllPendingTodosToCalendar(onDone: (CalendarBatchSyncResult) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.syncAllPendingTodosToCalendar()
+            onDone(result)
         }
     }
 

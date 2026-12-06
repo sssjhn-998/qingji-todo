@@ -18,6 +18,7 @@ object AppPreferences {
     private const val KEY_OTA_FEED_URL = "ota_feed_url"
     private const val KEY_OTA_AUTO_PUSH = "ota_auto_push"
     private const val KEY_OTA_LAST_NOTIFIED_VERSION = "ota_last_notified_version"
+    private const val KEY_CALENDAR_DEFAULT_SYNC = "calendar_default_sync"
     const val DEFAULT_OTA_FEED_URL = "https://sssjhn-998.github.io/qingji-todo/version.json"
 
     private fun prefs(context: Context) =
@@ -110,5 +111,13 @@ object AppPreferences {
 
     fun setLastNotifiedOtaVersion(context: Context, versionCode: Int) {
         prefs(context).edit().putInt(KEY_OTA_LAST_NOTIFIED_VERSION, versionCode).apply()
+    }
+
+    /** 新建定时待办是否默认勾选同步到系统日历 */
+    fun isCalendarDefaultSyncEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CALENDAR_DEFAULT_SYNC, false)
+
+    fun setCalendarDefaultSyncEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CALENDAR_DEFAULT_SYNC, enabled).apply()
     }
 }

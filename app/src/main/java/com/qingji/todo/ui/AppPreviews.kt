@@ -165,7 +165,7 @@ fun MainScreenPreview() {
             onLaunchSettingCheck = {},
             onSelectFilter = {},
             onSelectCategory = {},
-            onAddTodo = { _, _, _, _, _, _, _ -> },
+            onAddTodo = { _, _, _, _, _, _, _, _, _ -> },
             onUpdateTodo = {},
             onToggleComplete = {},
             onPostponeOneDay = { _, _ -> },

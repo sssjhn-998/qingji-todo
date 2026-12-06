@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -54,11 +55,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.todo.TodoApplication
+import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.data.RepeatRule
 import com.qingji.todo.data.TodoCategory
+import com.qingji.todo.reminder.CalendarSyncManager
 import com.qingji.todo.ui.components.CustomDateTimePickerFlow
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.util.DateTimeUtil
@@ -66,7 +70,7 @@ import com.qingji.todo.util.NaturalLanguageTodoParser
 import kotlinx.coroutines.launch
 
 /**
- * 桌面小组件 / 锁屏 / 下拉控制中心磁贴触发的透明快记浮窗（内置自然语言智能解析）
+ * 桌面小组件 / 锁屏触发的透明快记浮窗（内置自然语言智能解析与可选日历同步）
  */
 class QuickAddActivity : ComponentActivity() {
 
@@ -75,13 +79,17 @@ class QuickAddActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         val repository = (application as TodoApplication).repository
+        val hasCalendarPerm = CalendarSyncManager.hasCalendarPermissions(this)
+        val defaultCalendarSync = hasCalendarPerm && AppPreferences.isCalendarDefaultSyncEnabled(this)
 
         setContent {
             QingJiTheme {
                 val scope = rememberCoroutineScope()
                 QuickAddOverlay(
+                    calendarPermissionGranted = hasCalendarPerm,
+                    defaultSyncToCalendar = defaultCalendarSync,
                     onDismiss = { finish() },
-                    onSave = { title, dueAtMillis, repeatRule, category ->
+                    onSave = { title, dueAtMillis, repeatRule, category, syncToCalendar ->
                         scope.launch {
                             repository.addTodo(
                                 title = title,
@@ -89,11 +97,16 @@ class QuickAddActivity : ComponentActivity() {
                                 dueAtMillis = dueAtMillis,
                                 reminderEnabled = dueAtMillis != null,
                                 repeatRule = repeatRule,
-                                category = category
+                                category = category,
+                                syncToCalendar = syncToCalendar && dueAtMillis != null && hasCalendarPerm
                             )
                             Toast.makeText(
                                 this@QuickAddActivity,
-                                "已添加到待办并同步桌面卡片",
+                                if (syncToCalendar && dueAtMillis != null && hasCalendarPerm) {
+                                    "已添加到待办并同步系统日历"
+                                } else {
+                                    "已添加到待办并同步桌面卡片"
+                                },
                                 Toast.LENGTH_SHORT
                             ).show()
                             finish()
@@ -107,17 +120,39 @@ class QuickAddActivity : ComponentActivity() {
 
 @Composable
 internal fun QuickAddOverlay(
+    calendarPermissionGranted: Boolean = false,
+    defaultSyncToCalendar: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (title: String, dueAtMillis: Long?, repeatRule: RepeatRule, category: TodoCategory) -> Unit
+    onSave: (
+        title: String,
+        dueAtMillis: Long?,
+        repeatRule: RepeatRule,
+        category: TodoCategory,
+        syncToCalendar: Boolean
+    ) -> Unit
 ) {
     val focusRequester = remember { FocusRequester() }
     var title by remember { mutableStateOf("") }
     var dueAtMillis by remember { mutableStateOf<Long?>(null) }
     var repeatRule by remember { mutableStateOf(RepeatRule.NONE) }
     var category by remember { mutableStateOf(TodoCategory.GENERAL) }
+    var syncToCalendar by remember { mutableStateOf(defaultSyncToCalendar) }
+    var nlpDismissed by remember { mutableStateOf(false) }
     var showCustomPicker by remember { mutableStateOf(false) }
 
-    val nlpSuggestion = remember(title) { NaturalLanguageTodoParser.parse(title) }
+    val rawNlpSuggestion = remember(title) { NaturalLanguageTodoParser.parse(title) }
+    val activeNlpSuggestion = if (dueAtMillis == null && !nlpDismissed) rawNlpSuggestion else null
+
+    val performSave: () -> Unit = {
+        if (title.isNotBlank()) {
+            val auto = activeNlpSuggestion
+            if (auto != null) {
+                onSave(auto.cleanedTitle, auto.dueAtMillis, auto.repeatRule, category, syncToCalendar)
+            } else {
+                onSave(title.trim(), dueAtMillis, repeatRule, category, syncToCalendar && dueAtMillis != null)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         try {
@@ -187,44 +222,36 @@ internal fun QuickAddOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focusRequester),
-                    placeholder = { Text("输入内容，如：明天下午3点开会") },
+                    placeholder = { Text("输入内容，如：明天上午三点开会") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (title.isNotBlank()) {
-                                val auto = if (dueAtMillis == null) nlpSuggestion else null
-                                if (auto != null) {
-                                    onSave(auto.cleanedTitle, auto.dueAtMillis, auto.repeatRule, category)
-                                } else {
-                                    onSave(title.trim(), dueAtMillis, repeatRule, category)
-                                }
-                            }
-                        }
-                    )
+                    keyboardActions = KeyboardActions(onDone = { performSave() })
                 )
 
-                if (nlpSuggestion != null) {
+                if (activeNlpSuggestion != null) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
-                        onClick = {
-                            title = nlpSuggestion.cleanedTitle
-                            dueAtMillis = nlpSuggestion.dueAtMillis
-                            repeatRule = nlpSuggestion.repeatRule
-                        },
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable {
+                                        title = activeNlpSuggestion.cleanedTitle
+                                        dueAtMillis = activeNlpSuggestion.dueAtMillis
+                                        repeatRule = activeNlpSuggestion.repeatRule
+                                    }
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.AutoAwesome,
@@ -234,18 +261,38 @@ internal fun QuickAddOverlay(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "识别到：${nlpSuggestion.summaryText}",
+                                    text = "识别到：${activeNlpSuggestion.previewLabel(title)}",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            Text(
-                                text = "应用",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "应用",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable {
+                                        title = activeNlpSuggestion.cleanedTitle
+                                        dueAtMillis = activeNlpSuggestion.dueAtMillis
+                                        repeatRule = activeNlpSuggestion.repeatRule
+                                    }
+                                )
+                                Text(
+                                    text = "忽略",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.clickable { nlpDismissed = true }
+                                )
+                            }
                         }
                     }
                 }
@@ -285,10 +332,11 @@ internal fun QuickAddOverlay(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = dueAtMillis == null,
+                        selected = dueAtMillis == null && activeNlpSuggestion == null,
                         onClick = {
                             dueAtMillis = null
                             repeatRule = RepeatRule.NONE
+                            nlpDismissed = true
                         },
                         label = { Text("不设提醒") }
                     )
@@ -319,6 +367,20 @@ internal fun QuickAddOverlay(
                         },
                         label = { Text("选日期时间") }
                     )
+                    if (calendarPermissionGranted && (dueAtMillis != null || activeNlpSuggestion != null)) {
+                        FilterChip(
+                            selected = syncToCalendar,
+                            onClick = { syncToCalendar = !syncToCalendar },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.EventAvailable,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = { Text("同步日历", fontSize = 12.sp) }
+                        )
+                    }
                 }
 
                 if (dueAtMillis != null) {
@@ -344,16 +406,7 @@ internal fun QuickAddOverlay(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 Button(
-                    onClick = {
-                        if (title.isNotBlank()) {
-                            val auto = if (dueAtMillis == null) nlpSuggestion else null
-                            if (auto != null) {
-                                onSave(auto.cleanedTitle, auto.dueAtMillis, auto.repeatRule, category)
-                            } else {
-                                onSave(title.trim(), dueAtMillis, repeatRule, category)
-                            }
-                        }
-                    },
+                    onClick = performSave,
                     enabled = title.isNotBlank(),
                     modifier = Modifier
                         .fillMaxWidth()

@@ -95,9 +95,13 @@ object DateTimeUtil {
         return zdt.format(compactHeaderFmt).replace("星期", "周")
     }
 
-    fun formatDueLabel(dueMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
-        val nowDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-        val dueZdt = Instant.ofEpochMilli(dueMillis).atZone(zone)
+    fun formatDueLabel(
+        dueMillis: Long,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = zone
+    ): String {
+        val nowDate = Instant.ofEpochMilli(nowMillis).atZone(zoneId).toLocalDate()
+        val dueZdt = Instant.ofEpochMilli(dueMillis).atZone(zoneId)
         val dueDate = dueZdt.toLocalDate()
         val timePart = dueZdt.format(timeFmt)
 

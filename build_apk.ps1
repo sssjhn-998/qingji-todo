@@ -2,8 +2,12 @@
 if (-not $env:JAVA_HOME -or -not (Test-Path $env:JAVA_HOME)) {
     if (Test-Path 'D:\android-dev\jdk-17') { $env:JAVA_HOME = 'D:\android-dev\jdk-17' }
 }
-if (-not $env:ANDROID_HOME -or -not (Test-Path $env:ANDROID_HOME)) {
-    if (Test-Path "$env:LOCALAPPDATA\Android\Sdk") {
+if (-not $env:ANDROID_HOME -or -not (Test-Path "$env:ANDROID_HOME\platforms\android-35")) {
+    if (Test-Path "$env:LOCALAPPDATA\Android\Sdk\platforms\android-35") {
+        $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
+    } elseif (Test-Path 'D:\android-dev\android-sdk\platforms\android-35') {
+        $env:ANDROID_HOME = 'D:\android-dev\android-sdk'
+    } elseif (Test-Path "$env:LOCALAPPDATA\Android\Sdk") {
         $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
     } elseif (Test-Path 'D:\android-dev\android-sdk') {
         $env:ANDROID_HOME = 'D:\android-dev\android-sdk'
@@ -15,8 +19,8 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:ANDROID_HOME\platform-tools;$env:PATH"
 Set-Location $PSScriptRoot
 & "$PSScriptRoot\gradlew.bat" assembleRelease --no-daemon
 
-$versionName = '1.5.11'
-$versionCode = 26
+$versionName = '1.5.12'
+$versionCode = 27
 $apkName = "轻记待办-v$versionName.apk"
 Copy-Item 'app\build\outputs\apk\release\app-release.apk' $apkName -Force
 
@@ -30,7 +34,7 @@ $sha256 = (Get-FileHash -Algorithm SHA256 $otaApk).Hash.ToLower()
 $manifest = [ordered]@{
     versionCode  = $versionCode
     versionName  = $versionName
-    releaseNotes = "1. 灵动岛全面重构：自动对齐 vivo X300 挖孔中心、32dp 精致原生比例、120Hz 无卡顿弹簧展开收起`n2. 灵动岛新增左右跟手滑动切换多条待办（支持底部页码指示点、下拉展开、上滑收起/关闭）`n3. 修复 vivo OriginOS 锁屏不显示待办清单问题：升级高优静音锁屏通道并新增一键测试与通道直达"
+    releaseNotes = "1. 新增系统日历同步：支持新建默认同步、单条开关与一键批量同步，完整联动增删改/顺延/完成及重复周期（适配 vivo OriginOS 系统日历）`n2. 新增系统闹钟快捷添加：编辑定时待办时可一键写入系统时钟响铃（自动带入标题与重复星期，静默失败自动降级确认页）`n3. 彻底修复「一句话智能识别」：全面支持中文与阿拉伯数字混写、修复「X点半」识别异常，新建待办保存时默认自动应用识别结果（支持预览与一键忽略）"
     apkUrl       = "http://YOUR_PC_IP:8088/$apkName"
     sha256       = $sha256
     forceUpdate  = $false

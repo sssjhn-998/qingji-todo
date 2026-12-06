@@ -21,9 +21,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.InstallMobile
 import androidx.compose.material.icons.rounded.LockClock
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -87,6 +90,7 @@ fun OriginOsGuideSheet(
     otaUiState: OtaUiState,
     otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
+    calendarSyncInProgress: Boolean = false,
     onDismiss: () -> Unit,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
@@ -94,6 +98,8 @@ fun OriginOsGuideSheet(
     onAdjustIslandTopOffset: (Int) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
     onToggleExcludeFromRecents: (Boolean) -> Unit = {},
+    onToggleCalendarDefaultSync: (Boolean) -> Unit = {},
+    onSyncAllTodosToCalendar: () -> Unit = {},
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -120,12 +126,15 @@ fun OriginOsGuideSheet(
             otaUiState = otaUiState,
             otaFeedUrl = otaFeedUrl,
             otaAutoPushEnabled = otaAutoPushEnabled,
+            calendarSyncInProgress = calendarSyncInProgress,
             onLaunchSettingCheck = onLaunchSettingCheck,
             onToggleDynamicIsland = onToggleDynamicIsland,
             onToggleDynamicIslandPreAlert = onToggleDynamicIslandPreAlert,
             onAdjustIslandTopOffset = onAdjustIslandTopOffset,
             onToggleLockScreenTodo = onToggleLockScreenTodo,
             onToggleExcludeFromRecents = onToggleExcludeFromRecents,
+            onToggleCalendarDefaultSync = onToggleCalendarDefaultSync,
+            onSyncAllTodosToCalendar = onSyncAllTodosToCalendar,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
@@ -148,12 +157,15 @@ fun OriginOsGuideContent(
     otaUiState: OtaUiState,
     otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
+    calendarSyncInProgress: Boolean = false,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
     onAdjustIslandTopOffset: (Int) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
     onToggleExcludeFromRecents: (Boolean) -> Unit = {},
+    onToggleCalendarDefaultSync: (Boolean) -> Unit = {},
+    onSyncAllTodosToCalendar: () -> Unit = {},
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -496,6 +508,56 @@ fun OriginOsGuideContent(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        // 分组 1.5：系统日历同步（适配 vivo OriginOS 系统日历）
+        SectionCaption("同步到系统日历")
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsIconBadge(Icons.Rounded.EventAvailable, red)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("新建定时待办默认同步到日历", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            if (status.calendarPermissionGranted) {
+                                "新建带时间提醒时自动写入系统日历，支持修改/完成/删除全链路联动"
+                            } else {
+                                "开启时将申请系统日历读写权限（适配 vivo 系统日历，拒绝不影响保存待办）"
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Switch(
+                        checked = status.calendarDefaultSyncEnabled && status.calendarPermissionGranted,
+                        onCheckedChange = onToggleCalendarDefaultSync
+                    )
+                }
+
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.Sync,
+                    iconBg = blue,
+                    title = "立即同步已有待办到日历",
+                    subtitle = "仅同步未完成且已设截止时间的待办，自动去重避免重复写入",
+                    statusText = if (calendarSyncInProgress) "同步中…" else "立即同步",
+                    statusColor = if (calendarSyncInProgress) MaterialTheme.colorScheme.onSurfaceVariant else blue,
+                    onClick = { if (!calendarSyncInProgress) onSyncAllTodosToCalendar() }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
         // 分组 2：本地数据一键备份与恢复
         SectionCaption("本地数据安全备份（换机无忧）")
         Surface(
@@ -584,6 +646,16 @@ fun OriginOsGuideContent(
                     statusText = if (status.installPackagesGranted) "已验证" else "去授权",
                     statusColor = if (status.installPackagesGranted) green else orange,
                     onClick = { onLaunchSettingCheck(CheckableSetting.INSTALL_PACKAGES) }
+                )
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.Rounded.CalendarMonth,
+                    iconBg = red,
+                    title = "系统日历读写权限（日历同步）",
+                    subtitle = "用于将定时待办与重复日程同步至 vivo 系统日历",
+                    statusText = if (status.calendarPermissionGranted) "已验证" else "去开启",
+                    statusColor = if (status.calendarPermissionGranted) green else orange,
+                    onClick = { onLaunchSettingCheck(CheckableSetting.CALENDAR) }
                 )
                 InsetDivider()
                 PermissionRow(

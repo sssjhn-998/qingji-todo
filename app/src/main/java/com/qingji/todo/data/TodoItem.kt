@@ -16,7 +16,10 @@ data class TodoItem(
     val createdAtMillis: Long = System.currentTimeMillis(),
     val repeatRule: String = RepeatRule.NONE.name,
     val category: String = TodoCategory.GENERAL.name,
-    val subtasksJson: String = "[]"
+    val subtasksJson: String = "[]",
+    val syncToCalendar: Boolean = false,
+    val calendarEventId: Long? = null,
+    val systemAlarmAdded: Boolean = false
 ) {
     fun repeatEnum(): RepeatRule = RepeatRule.fromName(repeatRule)
     fun categoryEnum(): TodoCategory = TodoCategory.fromName(category)

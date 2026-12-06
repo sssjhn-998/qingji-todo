@@ -21,16 +21,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AlarmAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qingji.todo.data.RepeatRule
@@ -67,6 +71,10 @@ import com.qingji.todo.util.NaturalLanguageTodoParser
 @Composable
 fun TodoEditorSheet(
     editingItem: TodoItem?,
+    defaultSyncToCalendar: Boolean = false,
+    calendarPermissionGranted: Boolean = false,
+    onRequestCalendarPermission: (onResult: (Boolean) -> Unit) -> Unit = { it(false) },
+    onAddSystemAlarm: (title: String, dueAtMillis: Long, repeatRule: RepeatRule) -> Boolean = { _, _, _ -> false },
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -75,7 +83,9 @@ fun TodoEditorSheet(
         reminderEnabled: Boolean,
         repeatRule: RepeatRule,
         category: TodoCategory,
-        subtasks: List<SubTask>
+        subtasks: List<SubTask>,
+        syncToCalendar: Boolean,
+        systemAlarmAdded: Boolean
     ) -> Unit,
     onDelete: ((TodoItem) -> Unit)? = null
 ) {
@@ -89,10 +99,33 @@ fun TodoEditorSheet(
     var repeatRule by remember(editingItem) { mutableStateOf(editingItem?.repeatEnum() ?: RepeatRule.NONE) }
     var category by remember(editingItem) { mutableStateOf(editingItem?.categoryEnum() ?: TodoCategory.GENERAL) }
     var subtasks by remember(editingItem) { mutableStateOf(editingItem?.subtasks().orEmpty()) }
+    var syncToCalendar by remember(editingItem) {
+        mutableStateOf(
+            if (editingItem != null) {
+                editingItem.syncToCalendar
+            } else {
+                defaultSyncToCalendar && calendarPermissionGranted
+            }
+        )
+    }
+    var addSystemAlarmOnSave by remember(editingItem) { mutableStateOf(false) }
+    var systemAlarmAdded by remember(editingItem) { mutableStateOf(editingItem?.systemAlarmAdded ?: false) }
+    var nlpDismissed by remember(editingItem) { mutableStateOf(false) }
+
     var newSubtaskText by remember { mutableStateOf("") }
     var showCustomPicker by remember { mutableStateOf(false) }
 
-    val nlpSuggestion = remember(title) { NaturalLanguageTodoParser.parse(title) }
+    val rawNlpSuggestion = remember(title) { NaturalLanguageTodoParser.parse(title) }
+    // 仅在尚未设置时间且未被本次编辑忽略时展示智能识别胶囊（不覆盖已有待办的既定时间）
+    val activeNlpSuggestion = if (dueAtMillis == null && !nlpDismissed) rawNlpSuggestion else null
+
+    val applyDueTime: (Long) -> Unit = { picked ->
+        dueAtMillis = picked
+        reminderEnabled = true
+        if (editingItem == null && defaultSyncToCalendar && calendarPermissionGranted) {
+            syncToCalendar = true
+        }
+    }
 
     LaunchedEffect(editingItem) {
         if (editingItem == null) {
@@ -146,33 +179,35 @@ fun TodoEditorSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
-                placeholder = { Text("试试输入：明天下午3点开会 或 工作日9点打卡") },
+                placeholder = { Text("试试输入：明天上午三点开会 或 工作日9点打卡") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
             )
 
-            // 自然语言智能识别胶囊
-            if (nlpSuggestion != null) {
+            // 自然语言智能识别胶囊：展示「识别时间 · 清洗后标题」，支持一键应用与忽略
+            if (activeNlpSuggestion != null) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Surface(
-                    onClick = {
-                        title = nlpSuggestion.cleanedTitle
-                        dueAtMillis = nlpSuggestion.dueAtMillis
-                        reminderEnabled = true
-                        repeatRule = nlpSuggestion.repeatRule
-                    },
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable {
+                                    title = activeNlpSuggestion.cleanedTitle
+                                    applyDueTime(activeNlpSuggestion.dueAtMillis)
+                                    repeatRule = activeNlpSuggestion.repeatRule
+                                }
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
@@ -182,18 +217,40 @@ fun TodoEditorSheet(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "智能识别：${nlpSuggestion.summaryText}",
+                                text = "智能识别：${activeNlpSuggestion.previewLabel(title)}",
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = "一键应用",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "一键应用",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.clickable {
+                                    title = activeNlpSuggestion.cleanedTitle
+                                    applyDueTime(activeNlpSuggestion.dueAtMillis)
+                                    repeatRule = activeNlpSuggestion.repeatRule
+                                }
+                            )
+                            Text(
+                                text = "忽略",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.clickable {
+                                    nlpDismissed = true
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -259,26 +316,17 @@ fun TodoEditorSheet(
             ) {
                 FilterChip(
                     selected = false,
-                    onClick = {
-                        dueAtMillis = DateTimeUtil.inHours(1)
-                        reminderEnabled = true
-                    },
+                    onClick = { applyDueTime(DateTimeUtil.inHours(1)) },
                     label = { Text("1小时后") }
                 )
                 FilterChip(
                     selected = false,
-                    onClick = {
-                        dueAtMillis = DateTimeUtil.nextQuickTimeToday(20, 0)
-                        reminderEnabled = true
-                    },
+                    onClick = { applyDueTime(DateTimeUtil.nextQuickTimeToday(20, 0)) },
                     label = { Text("今晚 20:00") }
                 )
                 FilterChip(
                     selected = false,
-                    onClick = {
-                        dueAtMillis = DateTimeUtil.tomorrowAt(9, 0)
-                        reminderEnabled = true
-                    },
+                    onClick = { applyDueTime(DateTimeUtil.tomorrowAt(9, 0)) },
                     label = { Text("明早 09:00") }
                 )
                 FilterChip(
@@ -344,6 +392,9 @@ fun TodoEditorSheet(
                                     dueAtMillis = null
                                     reminderEnabled = false
                                     repeatRule = RepeatRule.NONE
+                                    syncToCalendar = false
+                                    addSystemAlarmOnSave = false
+                                    nlpDismissed = true
                                 }
                             ) {
                                 Icon(
@@ -379,7 +430,138 @@ fun TodoEditorSheet(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+
+                        // 同步到系统日历开关
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.EventAvailable,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "同步到系统日历",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = if (syncToCalendar) {
+                                            "保存时自动同步日程与重复周期至系统日历"
+                                        } else {
+                                            "同步到 vivo 系统日历，完成或删除时自动移除"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = syncToCalendar,
+                                onCheckedChange = { wantEnable ->
+                                    if (wantEnable) {
+                                        if (calendarPermissionGranted) {
+                                            syncToCalendar = true
+                                        } else {
+                                            onRequestCalendarPermission { granted ->
+                                                if (granted) {
+                                                    syncToCalendar = true
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        syncToCalendar = false
+                                    }
+                                }
+                            )
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+
+                        // 添加系统闹钟入口（新建支持保存时自动添加开关；编辑支持一键直写系统闹钟）
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AlarmAdd,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = if (editingItem == null) "同时添加系统闹钟" else "系统闹钟",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = when {
+                                            editingItem == null -> "保存时写入系统时钟响铃（自动带入标题与重复）"
+                                            systemAlarmAdded -> "已同步至系统时钟，点击可按当前时间重新添加"
+                                            else -> "一键将 ${DateTimeUtil.formatTimeOnly(dueAtMillis!!)} 写入系统时钟响铃"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            if (editingItem == null) {
+                                Switch(
+                                    checked = addSystemAlarmOnSave,
+                                    onCheckedChange = { addSystemAlarmOnSave = it }
+                                )
+                            } else {
+                                Surface(
+                                    onClick = {
+                                        val due = dueAtMillis ?: return@Surface
+                                        val alarmTitle = title.trim().ifBlank { editingItem.title }
+                                        val launched = onAddSystemAlarm(alarmTitle, due, repeatRule)
+                                        if (launched) {
+                                            systemAlarmAdded = true
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
+                                ) {
+                                    Text(
+                                        text = if (systemAlarmAdded) "重新添加" else "添加闹钟",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Rounded.Repeat,
@@ -519,14 +701,42 @@ fun TodoEditorSheet(
                         subtasks + SubTask(title = newSubtaskText.trim())
                     } else subtasks
                     if (title.isNotBlank()) {
+                        // 新建待办未手动设时间（或编辑原本无时间待办且改写了标题）时，若未忽略则默认自动应用智能识别
+                        val shouldAutoApplyNlp = activeNlpSuggestion != null && (
+                            editingItem == null ||
+                                (editingItem.dueAtMillis == null && title.trim() != editingItem.title.trim())
+                            )
+                        val finalTitle = if (shouldAutoApplyNlp) activeNlpSuggestion!!.cleanedTitle else title.trim()
+                        val finalDue = if (shouldAutoApplyNlp) activeNlpSuggestion!!.dueAtMillis else dueAtMillis
+                        val finalReminder = if (shouldAutoApplyNlp) true else reminderEnabled
+                        val finalRepeat = if (shouldAutoApplyNlp) activeNlpSuggestion!!.repeatRule else repeatRule
+                        val finalSyncCalendar = if (finalDue != null) {
+                            if (shouldAutoApplyNlp && editingItem == null) {
+                                defaultSyncToCalendar && calendarPermissionGranted
+                            } else {
+                                syncToCalendar
+                            }
+                        } else {
+                            false
+                        }
+                        var finalAlarmAdded = systemAlarmAdded && finalDue != null
+                        if (editingItem == null && addSystemAlarmOnSave && finalDue != null) {
+                            val launched = onAddSystemAlarm(finalTitle, finalDue, finalRepeat)
+                            if (launched) {
+                                finalAlarmAdded = true
+                            }
+                        }
+
                         onSave(
-                            title.trim(),
+                            finalTitle,
                             note.trim(),
-                            dueAtMillis,
-                            reminderEnabled,
-                            repeatRule,
+                            finalDue,
+                            finalReminder,
+                            finalRepeat,
                             category,
-                            finalSubs
+                            finalSubs,
+                            finalSyncCalendar,
+                            finalAlarmAdded
                         )
                     }
                 },
@@ -550,8 +760,7 @@ fun TodoEditorSheet(
             initialMillis = dueAtMillis,
             onDismiss = { showCustomPicker = false },
             onConfirm = { picked ->
-                dueAtMillis = picked
-                reminderEnabled = true
+                applyDueTime(picked)
                 showCustomPicker = false
             }
         )

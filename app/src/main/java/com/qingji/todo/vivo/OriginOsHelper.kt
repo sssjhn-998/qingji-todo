@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import com.qingji.todo.data.AppPreferences
 import com.qingji.todo.island.IslandAccessibilityService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
+import com.qingji.todo.reminder.CalendarSyncManager
 import com.qingji.todo.reminder.ReminderScheduler
 import com.qingji.todo.widget.TodoWidgetLargeReceiver
 import com.qingji.todo.widget.TodoWidgetReceiver
@@ -27,6 +28,7 @@ enum class CheckableSetting(val displayName: String, val retryHint: String) {
     OVERLAY("悬浮窗权限（灵动岛）", "请在「显示在其他应用上层」中找到轻记待办并打开"),
     ISLAND_ACCESSIBILITY("灵动岛顶层置顶（覆盖挖孔）", "请在系统无障碍 → 已下载的应用中开启「轻记待办 · 灵动岛顶层置顶」（若灰显请先在应用详情右上角点「允许受限设置」）"),
     INSTALL_PACKAGES("应用内安装权限（OTA）", "请打开「允许来自此来源的应用」以便自动安装更新"),
+    CALENDAR("系统日历读写权限", "请在应用权限中开启「日历」读写权限以同步待办日程"),
     VIVO_AUTOSTART("vivo 后台高耗电 / 自启动", "请在耗电管理中允许后台高耗电并开启自启动"),
     PIN_WIDGET("桌面待办小组件", "如未弹窗，请在桌面双指捏合 → 原子组件/微件 添加「轻记待办卡片」")
 }
@@ -54,7 +56,9 @@ data class OriginOsHealthStatus(
     val lockScreenChannelReady: Boolean = true,
     val excludeFromRecents: Boolean = true,
     val widgetOpacityPercent: Int = 100,
-    val widgetPinnedCount: Int = 0
+    val widgetPinnedCount: Int = 0,
+    val calendarPermissionGranted: Boolean = false,
+    val calendarDefaultSyncEnabled: Boolean = false
 ) {
     val missingCorePermissions: List<CheckableSetting>
         get() = buildList {
@@ -77,6 +81,7 @@ data class OriginOsHealthStatus(
         CheckableSetting.OVERLAY -> overlayPermissionGranted
         CheckableSetting.ISLAND_ACCESSIBILITY -> islandAccessibilityGranted
         CheckableSetting.INSTALL_PACKAGES -> installPackagesGranted
+        CheckableSetting.CALENDAR -> calendarPermissionGranted
         CheckableSetting.VIVO_AUTOSTART -> vivoBackgroundConfirmed
         CheckableSetting.PIN_WIDGET -> widgetPinnedCount > 0
     }
@@ -139,7 +144,9 @@ object OriginOsHelper {
             lockScreenChannelReady = LockScreenTodoManager.isChannelReady(context),
             excludeFromRecents = AppPreferences.isExcludeFromRecents(context),
             widgetOpacityPercent = AppPreferences.getWidgetOpacityPercent(context),
-            widgetPinnedCount = widgetCount
+            widgetPinnedCount = widgetCount,
+            calendarPermissionGranted = CalendarSyncManager.hasCalendarPermissions(context),
+            calendarDefaultSyncEnabled = AppPreferences.isCalendarDefaultSyncEnabled(context)
         )
     }
 
@@ -189,6 +196,7 @@ object OriginOsHelper {
             CheckableSetting.OVERLAY -> openOverlayPermissionSettings(context)
             CheckableSetting.ISLAND_ACCESSIBILITY -> openAccessibilitySettings(context)
             CheckableSetting.INSTALL_PACKAGES -> openUnknownAppSourcesSettings(context)
+            CheckableSetting.CALENDAR -> openAppDetailsSettings(context)
             CheckableSetting.VIVO_AUTOSTART -> openVivoAutoStartOrAppSettings(context)
             CheckableSetting.PIN_WIDGET -> requestPinTodoWidget(context)
         }

@@ -28,12 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NightsStay
@@ -120,6 +122,7 @@ fun MainScreen(
     otaUiState: OtaUiState,
     otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
+    calendarSyncInProgress: Boolean = false,
     onDismissStartupDialog: () -> Unit,
     onSetShowSettingsSheet: (Boolean) -> Unit,
     onConfirmVivoBackground: (Boolean) -> Unit,
@@ -127,7 +130,7 @@ fun MainScreen(
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onSelectFilter: (TodoFilter) -> Unit,
     onSelectCategory: (TodoCategory?) -> Unit,
-    onAddTodo: (String, String, Long?, Boolean, RepeatRule, TodoCategory, List<SubTask>) -> Unit,
+    onAddTodo: (String, String, Long?, Boolean, RepeatRule, TodoCategory, List<SubTask>, Boolean, Boolean) -> Unit,
     onUpdateTodo: (TodoItem) -> Unit,
     onToggleComplete: (Long) -> Unit,
     onPostponeOneDay: (Long, (Long?) -> Unit) -> Unit,
@@ -139,6 +142,10 @@ fun MainScreen(
     onAdjustIslandTopOffset: (Int) -> Unit,
     onToggleLockScreenTodo: (Boolean) -> Unit,
     onToggleExcludeFromRecents: (Boolean) -> Unit = {},
+    onToggleCalendarDefaultSync: (Boolean) -> Unit = {},
+    onSyncAllTodosToCalendar: () -> Unit = {},
+    onRequestCalendarPermission: ((Boolean) -> Unit) -> Unit = { it(false) },
+    onAddSystemAlarm: (String, Long, RepeatRule) -> Boolean = { _, _, _ -> false },
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -568,11 +575,25 @@ fun MainScreen(
     if (showEditor) {
         TodoEditorSheet(
             editingItem = editingItem,
+            defaultSyncToCalendar = healthStatus.calendarDefaultSyncEnabled,
+            calendarPermissionGranted = healthStatus.calendarPermissionGranted,
+            onRequestCalendarPermission = onRequestCalendarPermission,
+            onAddSystemAlarm = onAddSystemAlarm,
             onDismiss = { showEditor = false },
-            onSave = { title, note, dueAt, reminder, repeat, category, subtasks ->
+            onSave = { title, note, dueAt, reminder, repeat, category, subtasks, syncToCalendar, systemAlarmAdded ->
                 val current = editingItem
                 if (current == null) {
-                    onAddTodo(title, note, dueAt, reminder, repeat, category, subtasks)
+                    onAddTodo(
+                        title,
+                        note,
+                        dueAt,
+                        reminder,
+                        repeat,
+                        category,
+                        subtasks,
+                        syncToCalendar,
+                        systemAlarmAdded
+                    )
                 } else {
                     onUpdateTodo(
                         current.copy(
@@ -582,7 +603,9 @@ fun MainScreen(
                             reminderEnabled = reminder,
                             repeatRule = repeat.name,
                             category = category.name,
-                            subtasksJson = SubTaskCodec.encode(subtasks)
+                            subtasksJson = SubTaskCodec.encode(subtasks),
+                            syncToCalendar = syncToCalendar,
+                            systemAlarmAdded = systemAlarmAdded
                         )
                     )
                 }
@@ -613,6 +636,7 @@ fun MainScreen(
             otaUiState = otaUiState,
             otaFeedUrl = otaFeedUrl,
             otaAutoPushEnabled = otaAutoPushEnabled,
+            calendarSyncInProgress = calendarSyncInProgress,
             onDismiss = { onSetShowSettingsSheet(false) },
             onLaunchSettingCheck = onLaunchSettingCheck,
             onToggleDynamicIsland = onToggleDynamicIsland,
@@ -620,6 +644,8 @@ fun MainScreen(
             onAdjustIslandTopOffset = onAdjustIslandTopOffset,
             onToggleLockScreenTodo = onToggleLockScreenTodo,
             onToggleExcludeFromRecents = onToggleExcludeFromRecents,
+            onToggleCalendarDefaultSync = onToggleCalendarDefaultSync,
+            onSyncAllTodosToCalendar = onSyncAllTodosToCalendar,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
@@ -989,7 +1015,7 @@ private fun AppleTodoRowContent(
                 )
             }
 
-            val showMeta = item.reminderEnabled || repeat != RepeatRule.NONE || subtasks.isNotEmpty()
+            val showMeta = item.reminderEnabled || repeat != RepeatRule.NONE || subtasks.isNotEmpty() || item.syncToCalendar || item.systemAlarmAdded
             if (showMeta) {
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(
@@ -1009,6 +1035,40 @@ private fun AppleTodoRowContent(
                                 text = "提醒",
                                 fontSize = 11.sp,
                                 color = if (overdue) redAccent else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
+                            )
+                        }
+                    }
+
+                    if (item.syncToCalendar && item.dueAtMillis != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.EventAvailable,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = "日历",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+
+                    if (item.systemAlarmAdded && item.dueAtMillis != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.AlarmOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = "闹钟",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                             )
                         }
                     }
