@@ -41,7 +41,9 @@ import androidx.lifecycle.lifecycleScope
 import com.qingji.todo.BuildConfig
 import com.qingji.todo.TodoApplication
 import com.qingji.todo.data.AppPreferences
+import com.qingji.todo.data.RepeatRule
 import com.qingji.todo.data.TodoBackupManager
+import com.qingji.todo.util.NaturalLanguageTodoParser
 import com.qingji.todo.island.DynamicIslandOverlayService
 import com.qingji.todo.lockscreen.LockScreenTodoManager
 import com.qingji.todo.lockscreen.LockScreenWakeService
@@ -564,6 +566,54 @@ class MainActivity : ComponentActivity() {
         val editId = intent.getLongExtra(EXTRA_EDIT_TODO_ID, -1L)
         if (editId > 0L) {
             externalEditTodoId = editId
+        }
+
+        // 支持轻记宠物（qingji-pet）或外部快捷指令自动创建待办 / 跳转今日清单
+        val screen = intent.getStringExtra("screen")?.trim()
+        val incomingText = (intent.getStringExtra("text") ?: intent.getStringExtra("query"))?.trim()
+        if (screen == "new" && !incomingText.isNullOrBlank()) {
+            // 消费 Intent 参数，防止配置变更/重建 Activity 时重复创建
+            intent.removeExtra("screen")
+            intent.removeExtra("text")
+            intent.removeExtra("query")
+
+            val parsed = NaturalLanguageTodoParser.parse(incomingText)
+            val finalTitle = parsed?.cleanedTitle?.takeIf { it.isNotBlank() } ?: incomingText
+            val dueMillis = parsed?.dueAtMillis
+            val repeatRule = parsed?.repeatRule ?: RepeatRule.NONE
+            val syncCal = dueMillis != null &&
+                AppPreferences.isCalendarDefaultSyncEnabled(this) &&
+                CalendarSyncManager.hasCalendarPermissions(this)
+
+            viewModel.addTodo(
+                title = finalTitle,
+                note = "",
+                dueAtMillis = dueMillis,
+                reminderEnabled = dueMillis != null,
+                repeatRule = repeatRule,
+                syncToCalendar = syncCal,
+                onCalendarResult = if (syncCal) ::showCalendarWriteFeedback else null
+            )
+
+            // 自动切到对应日期或全部列表，让用户一眼看到刚创建的待办
+            if (dueMillis != null) {
+                val targetDate = java.time.Instant.ofEpochMilli(dueMillis)
+                    .atZone(java.time.ZoneId.systemDefault())
+                    .toLocalDate()
+                viewModel.selectDate(targetDate)
+            } else {
+                viewModel.selectFilter(TodoFilter.ALL)
+            }
+
+            val timeHint = parsed?.summaryText?.let { "（$it）" }.orEmpty()
+            Toast.makeText(
+                this,
+                "✓ 已自动创建待办：「$finalTitle」$timeHint",
+                Toast.LENGTH_LONG
+            ).show()
+        } else if (screen == "today") {
+            intent.removeExtra("screen")
+            viewModel.selectFilter(TodoFilter.TODAY)
         }
     }
 
