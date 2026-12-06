@@ -1,0 +1,8 @@
+{
+  "versionCode": 30,
+  "versionName": "1.5.15",
+  "releaseNotes": "1. 新增 qingjitodo:// DeepLink 协议，配合轻记宠物 v1.0.7 实现离线说一句话自动创建待办并设好定时提醒（无需大模型 AI）\n2. 支持外部快捷指令直达今日清单",
+  "apkUrl": "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.15.apk",
+  "sha256": "478d1e22515712ed55c4d3b9c5de65ce00cca59dc11287de040e9dec894708be",
+  "forceUpdate": false
+}
