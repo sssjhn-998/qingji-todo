@@ -45,6 +45,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="qingjitodo" />
+            </intent-filter>
         </activity>
 
         <!-- 桌面小组件/锁屏点击“+”触发的透明快捷新建浮窗 -->

@@ -568,11 +568,20 @@ class MainActivity : ComponentActivity() {
             externalEditTodoId = editId
         }
 
-        // 支持轻记宠物（qingji-pet）或外部快捷指令自动创建待办 / 跳转今日清单
-        val screen = intent.getStringExtra("screen")?.trim()
-        val incomingText = (intent.getStringExtra("text") ?: intent.getStringExtra("query"))?.trim()
+        // 支持轻记宠物（qingji-pet）通过 DeepLink (qingjitodo://new?text=...) 或 Intent extras 自动创建待办
+        val uri = intent.data
+        val isDeepLink = uri?.scheme == "qingjitodo"
+        val screen = (if (isDeepLink) uri?.host else null)?.trim()
+            ?.takeIf { it.isNotBlank() }
+            ?: intent.getStringExtra("screen")?.trim()
+        val incomingText = (
+            (if (isDeepLink) uri?.getQueryParameter("text") ?: uri?.getQueryParameter("query") else null)
+                ?: intent.getStringExtra("text")
+                ?: intent.getStringExtra("query")
+            )?.trim()
         if (screen == "new" && !incomingText.isNullOrBlank()) {
             // 消费 Intent 参数，防止配置变更/重建 Activity 时重复创建
+            intent.data = null
             intent.removeExtra("screen")
             intent.removeExtra("text")
             intent.removeExtra("query")
