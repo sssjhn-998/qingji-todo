@@ -4,6 +4,7 @@ import android.content.Context
 import com.qingji.todo.lockscreen.LockScreenTodoManager
 import com.qingji.todo.reminder.CalendarBatchSyncResult
 import com.qingji.todo.reminder.CalendarSyncManager
+import com.qingji.todo.reminder.CalendarSyncOutcome
 import com.qingji.todo.reminder.ReminderScheduler
 import com.qingji.todo.util.DateTimeUtil
 import com.qingji.todo.widget.WidgetUpdater
@@ -32,7 +33,8 @@ class TodoRepository(
         category: TodoCategory = TodoCategory.GENERAL,
         subtasks: List<SubTask> = emptyList(),
         syncToCalendar: Boolean = false,
-        systemAlarmAdded: Boolean = false
+        systemAlarmAdded: Boolean = false,
+        onCalendarResult: ((CalendarSyncOutcome) -> Unit)? = null
     ): Long {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return -1L
@@ -59,20 +61,24 @@ class TodoRepository(
         val newId = dao.insert(item)
         var saved = item.copy(id = newId)
         if (effectiveCalendarSync) {
-            val eventId = withContext(Dispatchers.IO) {
-                CalendarSyncManager.upsertEvent(context, saved)
+            val outcome = withContext(Dispatchers.IO) {
+                CalendarSyncManager.upsertEventWithResult(context, saved)
             }
-            if (eventId != null) {
-                saved = saved.copy(calendarEventId = eventId)
+            if (outcome.succeeded && outcome.eventId != null) {
+                saved = saved.copy(calendarEventId = outcome.eventId)
                 dao.update(saved)
             }
+            onCalendarResult?.invoke(outcome)
         }
         syncReminder(saved)
         syncExternalSurfaces()
         return newId
     }
 
-    suspend fun updateTodo(item: TodoItem) {
+    suspend fun updateTodo(
+        item: TodoItem,
+        onCalendarResult: ((CalendarSyncOutcome) -> Unit)? = null
+    ) {
         val cleanTitle = item.title.trim()
         if (cleanTitle.isEmpty()) return
 
@@ -91,8 +97,12 @@ class TodoRepository(
             systemAlarmAdded = item.systemAlarmAdded && hasDue
         )
 
-        normalized = syncCalendarForItem(normalized, oldEventId)
+        val (syncedItem, outcome) = syncCalendarForItemWithOutcome(normalized, oldEventId)
+        normalized = syncedItem
         dao.update(normalized)
+        if (effectiveSync && !normalized.isCompleted && outcome != null) {
+            onCalendarResult?.invoke(outcome)
+        }
         syncReminder(normalized)
         syncExternalSurfaces()
     }
@@ -255,35 +265,38 @@ class TodoRepository(
 
     /** 一键将所有未完成且有截止时间的待办同步至系统日历（自动跳过已存在事件避免重复写入） */
     suspend fun syncAllPendingTodosToCalendar(): CalendarBatchSyncResult = withContext(Dispatchers.IO) {
-        val calendar = CalendarSyncManager.findBestWritableCalendar(context)
         val eligible = dao.getAllSync().filter { !it.isCompleted && it.dueAtMillis != null }
-        if (calendar == null) {
+        if (eligible.isEmpty()) {
             return@withContext CalendarBatchSyncResult(
                 syncedCount = 0,
                 alreadySyncedCount = 0,
-                failedCount = eligible.size,
-                totalEligible = eligible.size,
-                calendarName = null
+                failedCount = 0,
+                totalEligible = 0,
+                calendarName = CalendarSyncManager.findBestWritableCalendar(context)?.displayName
             )
         }
 
         var synced = 0
         var alreadySynced = 0
         var failed = 0
+        var usedCalendarName: String? = null
+        var firstError: String? = null
 
         eligible.forEach { item ->
             val exists = item.calendarEventId != null && CalendarSyncManager.eventExists(context, item.calendarEventId)
             val targetItem = item.copy(syncToCalendar = true)
-            val eventId = CalendarSyncManager.upsertEvent(context, targetItem)
-            if (eventId != null) {
-                dao.update(targetItem.copy(calendarEventId = eventId))
-                if (exists && eventId == item.calendarEventId) {
+            val outcome = CalendarSyncManager.upsertEventWithResult(context, targetItem)
+            if (outcome.succeeded && outcome.eventId != null) {
+                if (usedCalendarName == null) usedCalendarName = outcome.calendarName
+                dao.update(targetItem.copy(calendarEventId = outcome.eventId))
+                if (exists && outcome.eventId == item.calendarEventId) {
                     alreadySynced++
                 } else {
                     synced++
                 }
             } else {
                 failed++
+                if (firstError == null) firstError = outcome.errorMessage
             }
         }
 
@@ -292,7 +305,8 @@ class TodoRepository(
             alreadySyncedCount = alreadySynced,
             failedCount = failed,
             totalEligible = eligible.size,
-            calendarName = calendar.displayName
+            calendarName = usedCalendarName ?: CalendarSyncManager.findBestWritableCalendar(context)?.displayName,
+            firstError = firstError
         )
     }
 
@@ -315,20 +329,30 @@ class TodoRepository(
     }
 
     private suspend fun syncCalendarForItem(item: TodoItem, previousEventId: Long?): TodoItem {
+        return syncCalendarForItemWithOutcome(item, previousEventId).first
+    }
+
+    private suspend fun syncCalendarForItemWithOutcome(
+        item: TodoItem,
+        previousEventId: Long?
+    ): Pair<TodoItem, CalendarSyncOutcome?> {
         val shouldHaveEvent = !item.isCompleted && item.syncToCalendar && item.dueAtMillis != null
         return withContext(Dispatchers.IO) {
             if (shouldHaveEvent) {
-                val syncedId = CalendarSyncManager.upsertEvent(
+                val outcome = CalendarSyncManager.upsertEventWithResult(
                     context,
                     item.copy(calendarEventId = previousEventId ?: item.calendarEventId)
                 )
-                item.copy(calendarEventId = syncedId ?: previousEventId)
+                val updated = item.copy(
+                    calendarEventId = if (outcome.succeeded) outcome.eventId else previousEventId
+                )
+                updated to outcome
             } else {
                 val idToRemove = previousEventId ?: item.calendarEventId
                 if (idToRemove != null) {
                     CalendarSyncManager.deleteEvent(context, idToRemove)
                 }
-                item.copy(calendarEventId = null)
+                item.copy(calendarEventId = null) to null
             }
         }
     }

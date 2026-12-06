@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -32,6 +33,8 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonChecked
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Sync
@@ -39,6 +42,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -70,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import com.qingji.todo.BuildConfig
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
+import com.qingji.todo.reminder.CalendarAccountInfo
 import com.qingji.todo.ui.theme.AppleBlue
 import com.qingji.todo.ui.theme.AppleBlueDark
 import com.qingji.todo.ui.theme.AppleGreen
@@ -91,6 +96,8 @@ fun OriginOsGuideSheet(
     otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
     calendarSyncInProgress: Boolean = false,
+    writableCalendars: List<CalendarAccountInfo> = emptyList(),
+    selectedCalendarId: Long = -1L,
     onDismiss: () -> Unit,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
@@ -100,6 +107,8 @@ fun OriginOsGuideSheet(
     onToggleExcludeFromRecents: (Boolean) -> Unit = {},
     onToggleCalendarDefaultSync: (Boolean) -> Unit = {},
     onSyncAllTodosToCalendar: () -> Unit = {},
+    onSelectCalendarAccount: (Long) -> Unit = {},
+    onOpenSystemCalendar: () -> Unit = {},
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -127,6 +136,8 @@ fun OriginOsGuideSheet(
             otaFeedUrl = otaFeedUrl,
             otaAutoPushEnabled = otaAutoPushEnabled,
             calendarSyncInProgress = calendarSyncInProgress,
+            writableCalendars = writableCalendars,
+            selectedCalendarId = selectedCalendarId,
             onLaunchSettingCheck = onLaunchSettingCheck,
             onToggleDynamicIsland = onToggleDynamicIsland,
             onToggleDynamicIslandPreAlert = onToggleDynamicIslandPreAlert,
@@ -135,6 +146,8 @@ fun OriginOsGuideSheet(
             onToggleExcludeFromRecents = onToggleExcludeFromRecents,
             onToggleCalendarDefaultSync = onToggleCalendarDefaultSync,
             onSyncAllTodosToCalendar = onSyncAllTodosToCalendar,
+            onSelectCalendarAccount = onSelectCalendarAccount,
+            onOpenSystemCalendar = onOpenSystemCalendar,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
@@ -158,6 +171,8 @@ fun OriginOsGuideContent(
     otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
     calendarSyncInProgress: Boolean = false,
+    writableCalendars: List<CalendarAccountInfo> = emptyList(),
+    selectedCalendarId: Long = -1L,
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onToggleDynamicIsland: (Boolean) -> Unit,
     onToggleDynamicIslandPreAlert: (Boolean) -> Unit,
@@ -166,6 +181,8 @@ fun OriginOsGuideContent(
     onToggleExcludeFromRecents: (Boolean) -> Unit = {},
     onToggleCalendarDefaultSync: (Boolean) -> Unit = {},
     onSyncAllTodosToCalendar: () -> Unit = {},
+    onSelectCalendarAccount: (Long) -> Unit = {},
+    onOpenSystemCalendar: () -> Unit = {},
     onTestLockScreenTodo: () -> Unit,
     onOpenLockScreenChannelSettings: () -> Unit,
     onChangeWidgetOpacity: (Int) -> Unit,
@@ -185,6 +202,7 @@ fun OriginOsGuideContent(
     val red = if (dark) AppleRedDark else AppleRed
 
     var urlDraft by remember(otaFeedUrl) { mutableStateOf(otaFeedUrl) }
+    var showCalendarAccountPicker by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -544,6 +562,29 @@ fun OriginOsGuideContent(
                 }
 
                 InsetDivider()
+                val activeCalendarLabel = remember(writableCalendars, selectedCalendarId, status.calendarPermissionGranted) {
+                    if (!status.calendarPermissionGranted) {
+                        "请先授予日历读写权限"
+                    } else {
+                        val explicit = writableCalendars.firstOrNull { it.id == selectedCalendarId }
+                        when {
+                            explicit != null -> explicit.labelWithAccount
+                            writableCalendars.isNotEmpty() -> "自动：${writableCalendars.first().labelWithAccount}"
+                            else -> "自动创建本地「轻记待办」日历"
+                        }
+                    }
+                }
+                PermissionRow(
+                    icon = Icons.Rounded.CalendarMonth,
+                    iconBg = orange,
+                    title = "同步目标日历账户",
+                    subtitle = activeCalendarLabel,
+                    statusText = if (writableCalendars.size > 1) "切换" else "查看",
+                    statusColor = blue,
+                    onClick = { showCalendarAccountPicker = true }
+                )
+
+                InsetDivider()
                 PermissionRow(
                     icon = Icons.Rounded.Sync,
                     iconBg = blue,
@@ -553,7 +594,104 @@ fun OriginOsGuideContent(
                     statusColor = if (calendarSyncInProgress) MaterialTheme.colorScheme.onSurfaceVariant else blue,
                     onClick = { if (!calendarSyncInProgress) onSyncAllTodosToCalendar() }
                 )
+
+                InsetDivider()
+                PermissionRow(
+                    icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                    iconBg = green,
+                    title = "打开系统日历查看日程",
+                    subtitle = "一键跳转 vivo 系统日历核对已同步的提醒事项",
+                    statusText = "打开",
+                    statusColor = blue,
+                    onClick = onOpenSystemCalendar
+                )
             }
+        }
+
+        if (showCalendarAccountPicker) {
+            AlertDialog(
+                onDismissRequest = { showCalendarAccountPicker = false },
+                shape = RoundedCornerShape(22.dp),
+                title = { Text("选择目标系统日历", fontWeight = FontWeight.Bold, fontSize = 18.sp) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!status.calendarPermissionGranted) {
+                            Text(
+                                text = "尚未授予系统日历读写权限，请先开启权限后再检测设备上的可写日历账户。",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else if (writableCalendars.isEmpty()) {
+                            Text(
+                                text = "未在系统日历中检测到已有可写账户；首次同步时将自动创建本地「轻记待办」日历，或在 vivo 系统日历中确认已启用本地账户显示。",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Text(
+                                text = "若系统日历里看不到日程，请确认选择与 vivo 日历当前勾选显示的同一账户：",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        onSelectCalendarAccount(-1L)
+                                        showCalendarAccountPicker = false
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = if (selectedCalendarId <= 0L) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                                    contentDescription = null,
+                                    tint = if (selectedCalendarId <= 0L) blue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text("自动选择最佳可见主日历（推荐）", fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                    Text("当前匹配：${writableCalendars.first().labelWithAccount}", fontSize = 11.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                            writableCalendars.forEach { cal ->
+                                val selected = selectedCalendarId == cal.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            onSelectCalendarAccount(cal.id)
+                                            showCalendarAccountPicker = false
+                                        }
+                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (selected) Icons.Rounded.RadioButtonChecked else Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (selected) blue else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(cal.labelWithAccount, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                                        val visTag = if (cal.visible) "可见" else "未勾选显示"
+                                        Text("${cal.accountType} · $visTag", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showCalendarAccountPicker = false }) {
+                        Text("完成")
+                    }
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(18.dp))

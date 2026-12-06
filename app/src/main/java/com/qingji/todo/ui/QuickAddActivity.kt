@@ -91,6 +91,7 @@ class QuickAddActivity : ComponentActivity() {
                     onDismiss = { finish() },
                     onSave = { title, dueAtMillis, repeatRule, category, syncToCalendar ->
                         scope.launch {
+                            var calendarToast: String? = null
                             repository.addTodo(
                                 title = title,
                                 note = "",
@@ -98,15 +99,18 @@ class QuickAddActivity : ComponentActivity() {
                                 reminderEnabled = dueAtMillis != null,
                                 repeatRule = repeatRule,
                                 category = category,
-                                syncToCalendar = syncToCalendar && dueAtMillis != null && hasCalendarPerm
+                                syncToCalendar = syncToCalendar && dueAtMillis != null && hasCalendarPerm,
+                                onCalendarResult = { outcome ->
+                                    calendarToast = if (outcome.succeeded) {
+                                        "已添加待办并同步至日历「${outcome.calendarName ?: "系统日历"}」"
+                                    } else {
+                                        "已保存待办，日历同步失败：${outcome.errorMessage}"
+                                    }
+                                }
                             )
                             Toast.makeText(
                                 this@QuickAddActivity,
-                                if (syncToCalendar && dueAtMillis != null && hasCalendarPerm) {
-                                    "已添加到待办并同步系统日历"
-                                } else {
-                                    "已添加到待办并同步桌面卡片"
-                                },
+                                calendarToast ?: "已添加到待办并同步桌面卡片",
                                 Toast.LENGTH_SHORT
                             ).show()
                             finish()

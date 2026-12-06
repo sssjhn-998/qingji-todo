@@ -19,6 +19,7 @@ object AppPreferences {
     private const val KEY_OTA_AUTO_PUSH = "ota_auto_push"
     private const val KEY_OTA_LAST_NOTIFIED_VERSION = "ota_last_notified_version"
     private const val KEY_CALENDAR_DEFAULT_SYNC = "calendar_default_sync"
+    private const val KEY_CALENDAR_SELECTED_ID = "calendar_selected_id"
     const val DEFAULT_OTA_FEED_URL = "https://sssjhn-998.github.io/qingji-todo/version.json"
 
     private fun prefs(context: Context) =
@@ -119,5 +120,13 @@ object AppPreferences {
 
     fun setCalendarDefaultSyncEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_CALENDAR_DEFAULT_SYNC, enabled).apply()
+    }
+
+    /** 用户指定的目标系统日历 ID（-1L 表示自动挑选可见主日历） */
+    fun getSelectedCalendarId(context: Context): Long =
+        prefs(context).getLong(KEY_CALENDAR_SELECTED_ID, -1L)
+
+    fun setSelectedCalendarId(context: Context, calendarId: Long) {
+        prefs(context).edit().putLong(KEY_CALENDAR_SELECTED_ID, calendarId).apply()
     }
 }

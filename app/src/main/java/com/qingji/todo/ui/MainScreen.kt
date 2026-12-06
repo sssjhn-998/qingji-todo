@@ -89,6 +89,8 @@ import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
+import com.qingji.todo.reminder.CalendarAccountInfo
+import com.qingji.todo.ui.components.CalendarAgendaSheet
 import com.qingji.todo.ui.components.OriginOsGuideSheet
 import com.qingji.todo.ui.components.StartupPermissionCheckDialog
 import com.qingji.todo.ui.components.TodoEditorSheet
@@ -101,13 +103,17 @@ import com.qingji.todo.ui.theme.AppleOrange
 import com.qingji.todo.ui.theme.AppleOrangeDark
 import com.qingji.todo.ui.theme.AppleRed
 import com.qingji.todo.ui.theme.AppleRedDark
+import com.qingji.todo.util.DateGroupKind
+import com.qingji.todo.util.DateTaskMarker
 import com.qingji.todo.util.DateTimeUtil
 import com.qingji.todo.util.DayPeriod
+import com.qingji.todo.util.TodoDateGroup
 import com.qingji.todo.util.TodoPeriodGroup
 import com.qingji.todo.vivo.CheckableSetting
 import com.qingji.todo.vivo.OriginOsHealthStatus
 import com.qingji.todo.vivo.PermissionVerificationFeedback
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 @Composable
 fun MainScreen(
@@ -123,6 +129,8 @@ fun MainScreen(
     otaFeedUrl: String,
     otaAutoPushEnabled: Boolean,
     calendarSyncInProgress: Boolean = false,
+    writableCalendars: List<CalendarAccountInfo> = emptyList(),
+    selectedCalendarId: Long = -1L,
     onDismissStartupDialog: () -> Unit,
     onSetShowSettingsSheet: (Boolean) -> Unit,
     onConfirmVivoBackground: (Boolean) -> Unit,
@@ -130,6 +138,7 @@ fun MainScreen(
     onLaunchSettingCheck: (CheckableSetting) -> Unit,
     onSelectFilter: (TodoFilter) -> Unit,
     onSelectCategory: (TodoCategory?) -> Unit,
+    onSelectDate: (LocalDate?) -> Unit = {},
     onAddTodo: (String, String, Long?, Boolean, RepeatRule, TodoCategory, List<SubTask>, Boolean, Boolean) -> Unit,
     onUpdateTodo: (TodoItem) -> Unit,
     onToggleComplete: (Long) -> Unit,
@@ -144,6 +153,8 @@ fun MainScreen(
     onToggleExcludeFromRecents: (Boolean) -> Unit = {},
     onToggleCalendarDefaultSync: (Boolean) -> Unit = {},
     onSyncAllTodosToCalendar: () -> Unit = {},
+    onSelectCalendarAccount: (Long) -> Unit = {},
+    onOpenSystemCalendar: () -> Unit = {},
     onRequestCalendarPermission: ((Boolean) -> Unit) -> Unit = { it(false) },
     onAddSystemAlarm: (String, Long, RepeatRule) -> Boolean = { _, _, _ -> false },
     onTestLockScreenTodo: () -> Unit,
@@ -165,6 +176,8 @@ fun MainScreen(
 
     var showEditor by remember { mutableStateOf(false) }
     var editingItem by remember { mutableStateOf<TodoItem?>(null) }
+    var editorInitialDueAtMillis by remember { mutableStateOf<Long?>(null) }
+    var showCalendarSheet by remember { mutableStateOf(false) }
 
     // 支持从桌面小组件点击标题直达指定待办编辑页
     LaunchedEffect(externalEditTodoId, uiState.allItems) {
@@ -219,6 +232,7 @@ fun MainScreen(
             ExtendedFloatingActionButton(
                 onClick = {
                     editingItem = null
+                    editorInitialDueAtMillis = null
                     showEditor = true
                 },
                 shape = CircleShape,
@@ -266,30 +280,49 @@ fun MainScreen(
                         )
                     }
 
-                    Box {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Surface(
-                            onClick = { onSetShowSettingsSheet(true) },
+                            onClick = { showCalendarSheet = true },
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surface
                         ) {
                             Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "灵动岛、小组件与备份设置",
+                                    imageVector = Icons.Rounded.CalendarMonth,
+                                    contentDescription = "打开全月日程日历",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
-                        if (!healthStatus.coreReady || otaUiState is OtaUiState.Available) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(1.dp)
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(if (otaUiState is OtaUiState.Available) redAccent else orangeAccent)
-                            )
+                        Box {
+                            Surface(
+                                onClick = { onSetShowSettingsSheet(true) },
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surface
+                            ) {
+                                Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Tune,
+                                        contentDescription = "灵动岛、小组件与备份设置",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            if (!healthStatus.coreReady || otaUiState is OtaUiState.Available) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(1.dp)
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(if (otaUiState is OtaUiState.Available) redAccent else orangeAccent)
+                                )
+                            }
                         }
                     }
                 }
@@ -415,8 +448,27 @@ fun MainScreen(
                 }
             }
 
+            // 2.5 日期索引条（全部 / 今日 / 明日 / 后天 + 7天快捷轨道 + 一键拉出全月日历）
+            item(key = "apple_date_index") {
+                AppleDateIndexCard(
+                    selectedDate = uiState.selectedDate,
+                    dateMarkers = uiState.dateMarkers,
+                    blueAccent = blueAccent,
+                    redAccent = redAccent,
+                    greenAccent = greenAccent,
+                    onSelectDate = onSelectDate,
+                    onOpenFullCalendar = { showCalendarSheet = true }
+                )
+            }
+
             // 3. 分区标题 + 分组极简胶囊筛选条
             item(key = "section_header") {
+                val today = remember { LocalDate.now() }
+                val activeHeaderTitle = uiState.selectedDate?.let { d ->
+                    val (t, sub) = DateTimeUtil.formatDateSectionHeader(d, today)
+                    "$t · $sub"
+                } ?: uiState.filter.sectionTitle
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier
@@ -427,12 +479,12 @@ fun MainScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = uiState.filter.sectionTitle,
+                                text = activeHeaderTitle,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground
                             )
-                            if (uiState.overdueCount > 0 && uiState.filter != TodoFilter.COMPLETED) {
+                            if (uiState.overdueCount > 0 && uiState.filter != TodoFilter.COMPLETED && uiState.selectedDate == null) {
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = "${uiState.overdueCount} 项逾期",
@@ -444,6 +496,20 @@ fun MainScreen(
                         }
 
                         when {
+                            uiState.selectedDate != null -> {
+                                TextButton(
+                                    onClick = { onSelectDate(null) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = "查看全部日期",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = blueAccent
+                                    )
+                                }
+                            }
+
                             uiState.filter == TodoFilter.COMPLETED && uiState.completedCount > 0 -> {
                                 TextButton(
                                     onClick = onClearCompleted,
@@ -494,21 +560,82 @@ fun MainScreen(
                 }
             }
 
-            // 4. Apple 按时段分组列表（上午 / 下午 / 晚上 / 全天未设时间；左侧时间上下午，右侧完成状态）
-            if (uiState.visibleItems.isEmpty()) {
+            // 4. 智能分组列表：
+            //    - 选中具体某一天（如今日/明日/日历某日）：仅展示当天待办，并按 上午 / 下午 / 晚上 分组（今日顶部附带往日逾期未完成）
+            //    - 查看全部 / 计划 / 已完成：先按日期分组（已逾期 / 今天 / 明天 / 12月8日… / 全天未设时间），绝不把不同日期的下午混在一起
+            val hasAnyToShow = uiState.visibleItems.isNotEmpty() || uiState.priorOverdueItems.isNotEmpty()
+            if (!hasAnyToShow) {
                 item(key = "apple_empty_card") {
                     AppleEmptyCard(
                         filter = uiState.filter,
+                        selectedDate = uiState.selectedDate,
                         onCreateClick = {
                             editingItem = null
+                            editorInitialDueAtMillis = uiState.selectedDate?.let { DateTimeUtil.dateAt(it, 9, 0) }
                             showEditor = true
                         }
                     )
                 }
-            } else {
+            } else if (uiState.selectedDate != null) {
+                // 单日模式：先展示往日未完成逾期项（仅查看今日时出现）
+                if (uiState.priorOverdueItems.isNotEmpty()) {
+                    item(key = "prior_overdue_group") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DateSectionHeader(
+                                title = "已逾期",
+                                subtitle = "往日未完成事项",
+                                count = uiState.priorOverdueItems.size,
+                                doneCount = 0,
+                                accentColor = redAccent,
+                                onHeaderClick = null
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    uiState.priorOverdueItems.forEachIndexed { index, item ->
+                                        key("overdue_${item.id}") {
+                                            SwipeableAppleTodoRow(
+                                                item = item,
+                                                periodAccent = redAccent,
+                                                greenAccent = greenAccent,
+                                                redAccent = redAccent,
+                                                orangeAccent = orangeAccent,
+                                                onToggle = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleComplete(item.id)
+                                                },
+                                                onClick = {
+                                                    editingItem = item
+                                                    editorInitialDueAtMillis = null
+                                                    showEditor = true
+                                                },
+                                                onSwipeDelete = { handleDeleteWithUndo(item) },
+                                                onSwipePostpone = { handlePostpone(item) }
+                                            )
+                                            if (index < uiState.priorOverdueItems.lastIndex) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(start = 82.dp, end = 16.dp),
+                                                    thickness = 0.5.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 单日模式：按 上午 / 下午 / 晚上 清晰分组
                 val periodGroups = DateTimeUtil.groupByDayPeriod(uiState.visibleItems)
                 periodGroups.forEach { group ->
-                    item(key = "period_${group.period.name}") {
+                    item(key = "period_${uiState.selectedDate}_${group.period.name}") {
                         val periodAccent = group.period.accentColor(
                             dark = dark,
                             orangeAccent = orangeAccent,
@@ -541,6 +668,7 @@ fun MainScreen(
                                                 },
                                                 onClick = {
                                                     editingItem = item
+                                                    editorInitialDueAtMillis = null
                                                     showEditor = true
                                                 },
                                                 onSwipeDelete = { handleDeleteWithUndo(item) },
@@ -560,9 +688,87 @@ fun MainScreen(
                         }
                     }
                 }
-                item(key = "swipe_hint") {
+                item(key = "swipe_hint_day") {
                     Text(
                         text = "提示：点击右侧状态可快速切换完成 · 右滑顺延 1 天 · 左滑删除（支持撤销）",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+            } else {
+                // 跨日期模式（全部 / 计划 / 已完成）：严格按日期分组，绝不混淆不同天的上午/下午/晚上
+                val dateGroups = DateTimeUtil.groupByDate(
+                    items = uiState.visibleItems,
+                    descendingDates = uiState.filter == TodoFilter.COMPLETED
+                )
+                dateGroups.forEach { dateGroup ->
+                    item(key = "date_${dateGroup.kind.name}_${dateGroup.date ?: "none"}") {
+                        val groupAccent = when (dateGroup.kind) {
+                            DateGroupKind.OVERDUE -> redAccent
+                            DateGroupKind.SCHEDULED_DATE -> if (dateGroup.date == LocalDate.now()) blueAccent else orangeAccent
+                            DateGroupKind.UNSCHEDULED -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                        val doneCount = dateGroup.items.count { it.isCompleted }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DateSectionHeader(
+                                title = dateGroup.title,
+                                subtitle = dateGroup.subtitle,
+                                count = dateGroup.items.size,
+                                doneCount = doneCount,
+                                accentColor = groupAccent,
+                                onHeaderClick = dateGroup.date?.let { d -> { onSelectDate(d) } }
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    dateGroup.items.forEachIndexed { index, item ->
+                                        val rowPeriodAccent = DateTimeUtil.getDayPeriod(item.dueAtMillis).accentColor(
+                                            dark = dark,
+                                            orangeAccent = orangeAccent,
+                                            mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        key(item.id) {
+                                            SwipeableAppleTodoRow(
+                                                item = item,
+                                                periodAccent = rowPeriodAccent,
+                                                greenAccent = greenAccent,
+                                                redAccent = redAccent,
+                                                orangeAccent = orangeAccent,
+                                                onToggle = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onToggleComplete(item.id)
+                                                },
+                                                onClick = {
+                                                    editingItem = item
+                                                    editorInitialDueAtMillis = null
+                                                    showEditor = true
+                                                },
+                                                onSwipeDelete = { handleDeleteWithUndo(item) },
+                                                onSwipePostpone = { handlePostpone(item) }
+                                            )
+                                            if (index < dateGroup.items.lastIndex) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(start = 82.dp, end = 16.dp),
+                                                    thickness = 0.5.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "swipe_hint_all") {
+                    Text(
+                        text = "提示：点击日期标题或上方索引可进入单日时段视图 · 点击右上角「月历」查看全部日程",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.padding(start = 6.dp)
@@ -572,14 +778,46 @@ fun MainScreen(
         }
     }
 
+    if (showCalendarSheet) {
+        CalendarAgendaSheet(
+            allItems = uiState.allItems,
+            initialSelectedDate = uiState.selectedDate ?: LocalDate.now(),
+            onSelectDateAndClose = { pickedDate ->
+                onSelectDate(pickedDate)
+                showCalendarSheet = false
+            },
+            onToggleComplete = { id ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggleComplete(id)
+            },
+            onEditTodo = { item ->
+                showCalendarSheet = false
+                editingItem = item
+                editorInitialDueAtMillis = null
+                showEditor = true
+            },
+            onCreateTodoForDate = { targetDate ->
+                showCalendarSheet = false
+                editingItem = null
+                editorInitialDueAtMillis = DateTimeUtil.dateAt(targetDate, 9, 0)
+                showEditor = true
+            },
+            onDismiss = { showCalendarSheet = false }
+        )
+    }
+
     if (showEditor) {
         TodoEditorSheet(
             editingItem = editingItem,
+            initialDueAtMillis = editorInitialDueAtMillis,
             defaultSyncToCalendar = healthStatus.calendarDefaultSyncEnabled,
             calendarPermissionGranted = healthStatus.calendarPermissionGranted,
             onRequestCalendarPermission = onRequestCalendarPermission,
             onAddSystemAlarm = onAddSystemAlarm,
-            onDismiss = { showEditor = false },
+            onDismiss = {
+                showEditor = false
+                editorInitialDueAtMillis = null
+            },
             onSave = { title, note, dueAt, reminder, repeat, category, subtasks, syncToCalendar, systemAlarmAdded ->
                 val current = editingItem
                 if (current == null) {
@@ -610,10 +848,12 @@ fun MainScreen(
                     )
                 }
                 showEditor = false
+                editorInitialDueAtMillis = null
             },
             onDelete = if (editingItem != null) {
                 { target ->
                     showEditor = false
+                    editorInitialDueAtMillis = null
                     handleDeleteWithUndo(target)
                 }
             } else null
@@ -637,6 +877,8 @@ fun MainScreen(
             otaFeedUrl = otaFeedUrl,
             otaAutoPushEnabled = otaAutoPushEnabled,
             calendarSyncInProgress = calendarSyncInProgress,
+            writableCalendars = writableCalendars,
+            selectedCalendarId = selectedCalendarId,
             onDismiss = { onSetShowSettingsSheet(false) },
             onLaunchSettingCheck = onLaunchSettingCheck,
             onToggleDynamicIsland = onToggleDynamicIsland,
@@ -646,6 +888,8 @@ fun MainScreen(
             onToggleExcludeFromRecents = onToggleExcludeFromRecents,
             onToggleCalendarDefaultSync = onToggleCalendarDefaultSync,
             onSyncAllTodosToCalendar = onSyncAllTodosToCalendar,
+            onSelectCalendarAccount = onSelectCalendarAccount,
+            onOpenSystemCalendar = onOpenSystemCalendar,
             onTestLockScreenTodo = onTestLockScreenTodo,
             onOpenLockScreenChannelSettings = onOpenLockScreenChannelSettings,
             onChangeWidgetOpacity = onChangeWidgetOpacity,
@@ -1040,18 +1284,24 @@ private fun AppleTodoRowContent(
                     }
 
                     if (item.syncToCalendar && item.dueAtMillis != null) {
+                        val synced = item.calendarEventId != null
+                        val calTint = if (synced) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                        } else {
+                            AppleOrange.copy(alpha = 0.9f)
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Rounded.EventAvailable,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f),
+                                tint = calTint,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
-                                text = "日历",
+                                text = if (synced) "已同步日历" else "待同步日历",
                                 fontSize = 11.sp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+                                color = calTint
                             )
                         }
                     }
@@ -1211,15 +1461,302 @@ private fun AppleSummaryTile(
 }
 
 @Composable
+private fun AppleDateIndexCard(
+    selectedDate: LocalDate?,
+    dateMarkers: Map<LocalDate, DateTaskMarker>,
+    blueAccent: Color,
+    redAccent: Color,
+    greenAccent: Color,
+    onSelectDate: (LocalDate?) -> Unit,
+    onOpenFullCalendar: () -> Unit
+) {
+    val today = remember { LocalDate.now() }
+    val tomorrow = today.plusDays(1)
+    val dayAfterTomorrow = today.plusDays(2)
+
+    // 7 天快选轨道：默认从今天往后 7 天；若用户从全月日历选了更远日期，则以该周为轨道中心
+    val railStartDate = remember(selectedDate, today) {
+        when {
+            selectedDate == null -> today
+            !selectedDate.isBefore(today) && !selectedDate.isAfter(today.plusDays(6)) -> today
+            else -> selectedDate.minusDays(2)
+        }
+    }
+    val railDates = remember(railStartDate) {
+        List(7) { offset -> railStartDate.plusDays(offset.toLong()) }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 第一行：全部 / 今日 / 明日 / 后天 + 一键拉出全月日历
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DateQuickChip(
+                        label = "全部",
+                        selected = selectedDate == null,
+                        accentColor = blueAccent,
+                        onClick = { onSelectDate(null) }
+                    )
+                    DateQuickChip(
+                        label = "今日",
+                        selected = selectedDate == today,
+                        accentColor = blueAccent,
+                        onClick = { onSelectDate(if (selectedDate == today) null else today) }
+                    )
+                    DateQuickChip(
+                        label = "明日",
+                        selected = selectedDate == tomorrow,
+                        accentColor = blueAccent,
+                        onClick = { onSelectDate(if (selectedDate == tomorrow) null else tomorrow) }
+                    )
+                    DateQuickChip(
+                        label = "后天",
+                        selected = selectedDate == dayAfterTomorrow,
+                        accentColor = blueAccent,
+                        onClick = { onSelectDate(if (selectedDate == dayAfterTomorrow) null else dayAfterTomorrow) }
+                    )
+                    if (selectedDate != null &&
+                        selectedDate != today &&
+                        selectedDate != tomorrow &&
+                        selectedDate != dayAfterTomorrow
+                    ) {
+                        DateQuickChip(
+                            label = DateTimeUtil.formatDateChipLabel(selectedDate, today),
+                            selected = true,
+                            accentColor = blueAccent,
+                            onClick = { onSelectDate(null) }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Surface(
+                    onClick = onOpenFullCalendar,
+                    shape = RoundedCornerShape(11.dp),
+                    color = blueAccent.copy(alpha = 0.12f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CalendarMonth,
+                            contentDescription = "打开全月日历",
+                            tint = blueAccent,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "月历",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = blueAccent
+                        )
+                    }
+                }
+            }
+
+            // 第二行：7 天可视化日期轨道（带日程红/蓝/绿圆点）
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                railDates.forEach { d ->
+                    val isSelected = selectedDate == d
+                    val isToday = d == today
+                    val marker = dateMarkers[d]
+                    val topLabel = when (d) {
+                        today -> "今"
+                        tomorrow -> "明"
+                        dayAfterTomorrow -> "后"
+                        else -> DateTimeUtil.weekdayChar(d.dayOfWeek)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (isSelected) blueAccent.copy(alpha = 0.10f) else Color.Transparent)
+                            .clickable { onSelectDate(if (isSelected) null else d) }
+                            .padding(vertical = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = topLabel,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                            color = when {
+                                isSelected -> blueAccent
+                                isToday -> blueAccent
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        isSelected -> blueAccent
+                                        isToday -> blueAccent.copy(alpha = 0.14f)
+                                        else -> Color.Transparent
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = d.dayOfMonth.toString(),
+                                fontSize = 13.5.sp,
+                                fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
+                                color = when {
+                                    isSelected -> Color.White
+                                    isToday -> blueAccent
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Box(modifier = Modifier.height(5.dp), contentAlignment = Alignment.Center) {
+                            if (marker != null && marker.totalCount > 0) {
+                                val dotColor = when {
+                                    marker.overdueCount > 0 -> redAccent
+                                    marker.pendingCount > 0 -> blueAccent
+                                    else -> greenAccent
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(4.5.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateQuickChip(
+    label: String,
+    selected: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) accentColor else MaterialTheme.colorScheme.background
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun DateSectionHeader(
+    title: String,
+    subtitle: String?,
+    count: Int,
+    doneCount: Int,
+    accentColor: Color,
+    onHeaderClick: (() -> Unit)?
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .then(if (onHeaderClick != null) Modifier.clickable(onClick = onHeaderClick) else Modifier)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CalendarMonth,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(7.dp))
+            Text(
+                text = title,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Text(
+            text = if (doneCount > 0) "已完成 $doneCount/$count" else "$count 项",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
 private fun AppleEmptyCard(
     filter: TodoFilter,
+    selectedDate: LocalDate? = null,
     onCreateClick: () -> Unit
 ) {
-    val (title, subtitle) = when (filter) {
-        TodoFilter.TODAY -> "今天没有到期提醒" to "享受专注的一天，或点击右下角新建"
-        TodoFilter.SCHEDULED -> "暂无定时计划" to "输入“明天下午3点开会”可智能解析提醒时间"
-        TodoFilter.ALL -> "暂无提醒事项" to "点击右下角「新提醒」或桌面小组件「+」快速记录"
-        TodoFilter.COMPLETED -> "暂无已完成事项" to "勾选完成后的待办将收纳在这里"
+    val today = remember { LocalDate.now() }
+    val (title, subtitle) = if (selectedDate != null) {
+        val label = DateTimeUtil.formatDateChipLabel(selectedDate, today)
+        "${label}暂无日程提醒" to "点击下方直接为${label}添加提醒，或切换上方日期索引查看其他日期"
+    } else {
+        when (filter) {
+            TodoFilter.TODAY -> "今天没有到期提醒" to "享受专注的一天，或点击右下角新建"
+            TodoFilter.SCHEDULED -> "暂无定时计划" to "输入“明天下午3点开会”可智能解析提醒时间"
+            TodoFilter.ALL -> "暂无提醒事项" to "点击右下角「新提醒」或桌面小组件「+」快速记录"
+            TodoFilter.COMPLETED -> "暂无已完成事项" to "勾选完成后的待办将收纳在这里"
+        }
     }
 
     Surface(
@@ -1239,7 +1776,12 @@ private fun AppleEmptyCard(
             if (filter != TodoFilter.COMPLETED) {
                 Spacer(modifier = Modifier.height(12.dp))
                 TextButton(onClick = onCreateClick) {
-                    Text("+ 立即新建", fontWeight = FontWeight.SemiBold)
+                    val btnText = if (selectedDate != null) {
+                        "+ 为${DateTimeUtil.formatDateChipLabel(selectedDate, today)}新建"
+                    } else {
+                        "+ 立即新建"
+                    }
+                    Text(btnText, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

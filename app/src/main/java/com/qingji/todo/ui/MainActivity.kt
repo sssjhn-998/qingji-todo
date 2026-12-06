@@ -49,7 +49,9 @@ import com.qingji.todo.lockscreen.LockScreenWidgetActivity
 import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
 import com.qingji.todo.ota.OtaUpdateManager
+import com.qingji.todo.reminder.CalendarAccountInfo
 import com.qingji.todo.reminder.CalendarSyncManager
+import com.qingji.todo.reminder.CalendarSyncOutcome
 import com.qingji.todo.reminder.SystemAlarmHelper
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.vivo.CheckableSetting
@@ -87,6 +89,8 @@ class MainActivity : ComponentActivity() {
     private var pendingInstallApk: File? = null
     private var pendingCalendarPermissionCallback: ((Boolean) -> Unit)? = null
     private var calendarSyncInProgress by mutableStateOf(false)
+    private var writableCalendars by mutableStateOf<List<CalendarAccountInfo>>(emptyList())
+    private var selectedCalendarId by mutableStateOf(-1L)
 
     private var otaUiState by mutableStateOf<OtaUiState>(OtaUiState.Idle)
     private var otaFeedUrl by mutableStateOf("")
@@ -105,6 +109,7 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             val granted = CalendarSyncManager.hasCalendarPermissions(this)
             healthStatus = OriginOsHelper.inspectStatus(this)
+            refreshWritableCalendars()
             if (!granted) {
                 Toast.makeText(
                     this,
@@ -159,6 +164,8 @@ class MainActivity : ComponentActivity() {
         OriginOsHelper.applyExcludeFromRecents(this, AppPreferences.isExcludeFromRecents(this))
         otaFeedUrl = AppPreferences.getOtaFeedUrl(this)
         otaAutoPushEnabled = AppPreferences.isOtaAutoPushEnabled(this)
+        selectedCalendarId = AppPreferences.getSelectedCalendarId(this)
+        refreshWritableCalendars()
 
         if (!healthStatus.coreReady) {
             showStartupPermissionDialog = true
@@ -185,6 +192,7 @@ class MainActivity : ComponentActivity() {
                                 AppPreferences.isExcludeFromRecents(this@MainActivity)
                             )
                             verifyPendingSettingIfAny()
+                            refreshWritableCalendars()
                             LockScreenWakeService.syncState(this@MainActivity)
                             lifecycleScope.launch {
                                 (application as TodoApplication).repository.syncExternalSurfaces()
@@ -224,8 +232,13 @@ class MainActivity : ComponentActivity() {
                     otaFeedUrl = otaFeedUrl,
                     otaAutoPushEnabled = otaAutoPushEnabled,
                     calendarSyncInProgress = calendarSyncInProgress,
+                    writableCalendars = writableCalendars,
+                    selectedCalendarId = selectedCalendarId,
                     onDismissStartupDialog = { showStartupPermissionDialog = false },
-                    onSetShowSettingsSheet = { showSettingsSheet = it },
+                    onSetShowSettingsSheet = { open ->
+                        if (open) refreshWritableCalendars()
+                        showSettingsSheet = open
+                    },
                     onConfirmVivoBackground = { confirmed ->
                         AppPreferences.setVivoBackgroundConfirmed(this, confirmed)
                         showVivoManualConfirmDialog = false
@@ -240,8 +253,24 @@ class MainActivity : ComponentActivity() {
                     onLaunchSettingCheck = ::launchSettingWithVerification,
                     onSelectFilter = viewModel::selectFilter,
                     onSelectCategory = viewModel::selectCategory,
-                    onAddTodo = viewModel::addTodo,
-                    onUpdateTodo = viewModel::updateTodo,
+                    onSelectDate = viewModel::selectDate,
+                    onAddTodo = { title, note, dueAt, reminder, repeat, category, subtasks, syncCal, alarmAdded ->
+                        viewModel.addTodo(
+                            title = title,
+                            note = note,
+                            dueAtMillis = dueAt,
+                            reminderEnabled = reminder,
+                            repeatRule = repeat,
+                            category = category,
+                            subtasks = subtasks,
+                            syncToCalendar = syncCal,
+                            systemAlarmAdded = alarmAdded,
+                            onCalendarResult = ::showCalendarWriteFeedback
+                        )
+                    },
+                    onUpdateTodo = { item ->
+                        viewModel.updateTodo(item, onCalendarResult = ::showCalendarWriteFeedback)
+                    },
                     onToggleComplete = viewModel::toggleComplete,
                     onPostponeOneDay = viewModel::postponeOneDay,
                     onDeleteTodo = viewModel::deleteTodo,
@@ -326,17 +355,35 @@ class MainActivity : ComponentActivity() {
                                 calendarSyncInProgress = false
                                 val msg = when {
                                     result.totalEligible == 0 -> "当前没有未完成的定时待办需要同步"
-                                    result.calendarName == null -> "未找到可写的系统日历账户，请检查系统日历应用状态"
                                     result.syncedCount > 0 && result.alreadySyncedCount > 0 ->
-                                        "✓ 已新同步 ${result.syncedCount} 条，更新 ${result.alreadySyncedCount} 条至「${result.calendarName}」"
+                                        "✓ 已新同步 ${result.syncedCount} 条，更新 ${result.alreadySyncedCount} 条至「${result.calendarName ?: "系统日历"}」"
                                     result.syncedCount > 0 ->
-                                        "✓ 已成功同步 ${result.syncedCount} 条待办至「${result.calendarName}」"
+                                        "✓ 已成功同步 ${result.syncedCount} 条待办至「${result.calendarName ?: "系统日历"}」"
                                     result.alreadySyncedCount > 0 ->
-                                        "✓ ${result.alreadySyncedCount} 条定时待办均已在「${result.calendarName}」中保持最新"
-                                    else -> "同步失败，请确认日历权限与系统日历可用"
+                                        "✓ ${result.alreadySyncedCount} 条定时待办均已在「${result.calendarName ?: "系统日历"}」中保持最新"
+                                    !result.firstError.isNullOrBlank() ->
+                                        "同步失败：${result.firstError}"
+                                    else -> "同步失败，请确认系统日历权限与日历账户可用"
                                 }
+                                refreshWritableCalendars()
                                 Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
                             }
+                        }
+                    },
+                    onSelectCalendarAccount = { calId ->
+                        AppPreferences.setSelectedCalendarId(this, calId)
+                        selectedCalendarId = calId
+                        val chosen = writableCalendars.firstOrNull { it.id == calId }
+                        Toast.makeText(
+                            this,
+                            if (chosen != null) "已切换同步目标日历为「${chosen.displayName}」" else "已恢复自动选择最佳可见主日历",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onOpenSystemCalendar = {
+                        val opened = CalendarSyncManager.openSystemCalendar(this)
+                        if (!opened) {
+                            Toast.makeText(this, "未找到系统日历应用", Toast.LENGTH_SHORT).show()
                         }
                     },
                     onRequestCalendarPermission = { onResult ->
@@ -518,6 +565,24 @@ class MainActivity : ComponentActivity() {
         if (editId > 0L) {
             externalEditTodoId = editId
         }
+    }
+
+    private fun refreshWritableCalendars() {
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val list = CalendarSyncManager.listWritableCalendars(this@MainActivity)
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                writableCalendars = list
+            }
+        }
+    }
+
+    private fun showCalendarWriteFeedback(outcome: CalendarSyncOutcome) {
+        val msg = if (outcome.succeeded) {
+            "✓ 已写入系统日历「${outcome.calendarName ?: "系统日历"}」"
+        } else {
+            "系统日历写入失败：${outcome.errorMessage ?: "请检查日历权限"}"
+        }
+        Toast.makeText(this, msg, if (outcome.succeeded) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
     }
 
     private fun requestCalendarPermissionIfNeeded(onResult: (Boolean) -> Unit) {

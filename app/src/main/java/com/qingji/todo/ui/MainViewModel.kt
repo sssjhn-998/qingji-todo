@@ -9,6 +9,8 @@ import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.data.TodoRepository
 import com.qingji.todo.reminder.CalendarBatchSyncResult
+import com.qingji.todo.reminder.CalendarSyncOutcome
+import com.qingji.todo.util.DateTaskMarker
 import com.qingji.todo.util.DateTimeUtil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,9 +18,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 enum class TodoFilter(val label: String, val sectionTitle: String) {
-    TODAY("今天", "今天到期"),
+    TODAY("今天", "今天日程"),
     SCHEDULED("计划", "定时计划"),
     ALL("全部", "全部提醒"),
     COMPLETED("已完成", "已完成事项")
@@ -27,8 +30,11 @@ enum class TodoFilter(val label: String, val sectionTitle: String) {
 data class MainUiState(
     val allItems: List<TodoItem> = emptyList(),
     val visibleItems: List<TodoItem> = emptyList(),
+    val priorOverdueItems: List<TodoItem> = emptyList(),
     val filter: TodoFilter = TodoFilter.ALL,
     val selectedCategory: TodoCategory? = null,
+    val selectedDate: LocalDate? = null,
+    val dateMarkers: Map<LocalDate, DateTaskMarker> = emptyMap(),
     val pendingCount: Int = 0,
     val todayPendingCount: Int = 0,
     val scheduledCount: Int = 0,
@@ -42,12 +48,14 @@ class MainViewModel(
 
     private val selectedFilter = MutableStateFlow(TodoFilter.ALL)
     private val selectedCategory = MutableStateFlow<TodoCategory?>(null)
+    private val selectedDate = MutableStateFlow<LocalDate?>(null)
 
     val uiState: StateFlow<MainUiState> = combine(
         repository.todosFlow,
         selectedFilter,
-        selectedCategory
-    ) { items, filter, category ->
+        selectedCategory,
+        selectedDate
+    ) { items, filter, category, date ->
         val now = System.currentTimeMillis()
         val pending = items.filter { !it.isCompleted }
         val completed = items.filter { it.isCompleted }
@@ -57,23 +65,48 @@ class MainViewModel(
         val scheduled = pending.filter { it.dueAtMillis != null }
         val overdue = pending.count { DateTimeUtil.isOverdue(it.dueAtMillis, false, now) }
 
-        val byFilter = when (filter) {
-            TodoFilter.TODAY -> todayPending
-            TodoFilter.SCHEDULED -> scheduled
-            TodoFilter.ALL -> items
-            TodoFilter.COMPLETED -> completed
-        }
-        val visible = if (category == null) {
-            byFilter
+        val categoryFiltered = if (category == null) {
+            items
         } else {
-            byFilter.filter { it.category == category.name }
+            items.filter { it.category == category.name }
+        }
+        val markers = DateTimeUtil.buildDateTaskMarkers(categoryFiltered, now)
+
+        val (priorOverdue, visible) = if (date != null) {
+            val baseForDate = if (filter == TodoFilter.SCHEDULED) {
+                categoryFiltered.filter { !it.isCompleted }
+            } else {
+                categoryFiltered
+            }
+            DateTimeUtil.filterItemsForDate(
+                items = baseForDate,
+                targetDate = date,
+                includePriorOverdueOnToday = true,
+                nowMillis = now
+            )
+        } else {
+            val byFilter = when (filter) {
+                TodoFilter.TODAY -> todayPending
+                TodoFilter.SCHEDULED -> scheduled
+                TodoFilter.ALL -> items
+                TodoFilter.COMPLETED -> completed
+            }
+            val visibleByCat = if (category == null) {
+                byFilter
+            } else {
+                byFilter.filter { it.category == category.name }
+            }
+            emptyList<TodoItem>() to visibleByCat
         }
 
         MainUiState(
             allItems = items,
             visibleItems = visible,
+            priorOverdueItems = priorOverdue,
             filter = filter,
             selectedCategory = category,
+            selectedDate = date,
+            dateMarkers = markers,
             pendingCount = pending.size,
             todayPendingCount = todayPending.size,
             scheduledCount = scheduled.size,
@@ -88,10 +121,21 @@ class MainViewModel(
 
     fun selectFilter(filter: TodoFilter) {
         selectedFilter.value = filter
+        selectedDate.value = if (filter == TodoFilter.TODAY) LocalDate.now() else null
     }
 
     fun selectCategory(category: TodoCategory?) {
         selectedCategory.value = category
+    }
+
+    fun selectDate(date: LocalDate?) {
+        selectedDate.value = date
+        if (date != null) {
+            val today = LocalDate.now()
+            selectedFilter.value = if (date == today) TodoFilter.TODAY else TodoFilter.ALL
+        } else if (selectedFilter.value == TodoFilter.TODAY) {
+            selectedFilter.value = TodoFilter.ALL
+        }
     }
 
     fun addTodo(
@@ -103,7 +147,8 @@ class MainViewModel(
         category: TodoCategory = TodoCategory.GENERAL,
         subtasks: List<SubTask> = emptyList(),
         syncToCalendar: Boolean = false,
-        systemAlarmAdded: Boolean = false
+        systemAlarmAdded: Boolean = false,
+        onCalendarResult: ((CalendarSyncOutcome) -> Unit)? = null
     ) {
         viewModelScope.launch {
             repository.addTodo(
@@ -115,8 +160,18 @@ class MainViewModel(
                 category = category,
                 subtasks = subtasks,
                 syncToCalendar = syncToCalendar,
-                systemAlarmAdded = systemAlarmAdded
+                systemAlarmAdded = systemAlarmAdded,
+                onCalendarResult = onCalendarResult
             )
+        }
+    }
+
+    fun updateTodo(
+        item: TodoItem,
+        onCalendarResult: ((CalendarSyncOutcome) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            repository.updateTodo(item, onCalendarResult = onCalendarResult)
         }
     }
 
@@ -124,12 +179,6 @@ class MainViewModel(
         viewModelScope.launch {
             val result = repository.syncAllPendingTodosToCalendar()
             onDone(result)
-        }
-    }
-
-    fun updateTodo(item: TodoItem) {
-        viewModelScope.launch {
-            repository.updateTodo(item)
         }
     }
 

@@ -71,6 +71,7 @@ import com.qingji.todo.util.NaturalLanguageTodoParser
 @Composable
 fun TodoEditorSheet(
     editingItem: TodoItem?,
+    initialDueAtMillis: Long? = null,
     defaultSyncToCalendar: Boolean = false,
     calendarPermissionGranted: Boolean = false,
     onRequestCalendarPermission: (onResult: (Boolean) -> Unit) -> Unit = { it(false) },
@@ -92,10 +93,14 @@ fun TodoEditorSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
 
-    var title by remember(editingItem) { mutableStateOf(editingItem?.title.orEmpty()) }
-    var note by remember(editingItem) { mutableStateOf(editingItem?.note.orEmpty()) }
-    var dueAtMillis by remember(editingItem) { mutableStateOf(editingItem?.dueAtMillis) }
-    var reminderEnabled by remember(editingItem) { mutableStateOf(editingItem?.reminderEnabled ?: false) }
+    var title by remember(editingItem, initialDueAtMillis) { mutableStateOf(editingItem?.title.orEmpty()) }
+    var note by remember(editingItem, initialDueAtMillis) { mutableStateOf(editingItem?.note.orEmpty()) }
+    var dueAtMillis by remember(editingItem, initialDueAtMillis) {
+        mutableStateOf(editingItem?.dueAtMillis ?: initialDueAtMillis)
+    }
+    var reminderEnabled by remember(editingItem, initialDueAtMillis) {
+        mutableStateOf(editingItem?.reminderEnabled ?: (initialDueAtMillis != null))
+    }
     var repeatRule by remember(editingItem) { mutableStateOf(editingItem?.repeatEnum() ?: RepeatRule.NONE) }
     var category by remember(editingItem) { mutableStateOf(editingItem?.categoryEnum() ?: TodoCategory.GENERAL) }
     var subtasks by remember(editingItem) { mutableStateOf(editingItem?.subtasks().orEmpty()) }
