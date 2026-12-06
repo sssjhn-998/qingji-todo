@@ -1,0 +1,8 @@
+{
+  "versionCode": 28,
+  "versionName": "1.5.13",
+  "releaseNotes": "1. 修复 vivo OriginOS 系统日历写入失败问题：重构单次/重复日程 DTEND 与 DURATION 字段兼容性，新增多账户回退、自动创建本地兜底日历、设置页目标日历切换及实时写入结果提示\n2. 新增首页「日期索引条」（全部 / 今日 / 明日 / 后天 + 7 天带圆点轨道），选中单日按上午/下午/晚上查看，全部与计划视图改为严格按日期分组，彻底告别不同天下午混在一起\n3. 新增可随时拉出的「全月日程日历」界面：支持跨月浏览、日程状态圆点、切换当天/本月全部日程，并支持直接勾选、编辑与按指定日期新建提醒",
+  "apkUrl": "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.13.apk",
+  "sha256": "bd60c1a2af978a6ec3589489f0ce5822a098415a2687bc66a188d4ffcac9a8fc",
+  "forceUpdate": false
+}
