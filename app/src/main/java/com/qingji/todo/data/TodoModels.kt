@@ -64,3 +64,66 @@ object SubTaskCodec {
         return arr.toString()
     }
 }
+
+object ImagePathCodec {
+    fun decode(json: String?): List<String> {
+        val raw = json?.trim().orEmpty()
+        if (raw.length < 2 || raw.first() != '[' || raw.last() != ']') return emptyList()
+        val result = mutableListOf<String>()
+        var i = 1
+        val end = raw.length - 1
+        while (i < end) {
+            while (i < end && (raw[i].isWhitespace() || raw[i] == ',')) i++
+            if (i >= end) break
+            if (raw[i] != '"') return emptyList()
+            i++ // skip opening quote
+            val sb = StringBuilder()
+            var closed = false
+            while (i < end) {
+                val ch = raw[i++]
+                if (ch == '\\' && i < end) {
+                    val next = raw[i++]
+                    when (next) {
+                        '"' -> sb.append('"')
+                        '\\' -> sb.append('\\')
+                        '/' -> sb.append('/')
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        else -> sb.append(next)
+                    }
+                } else if (ch == '"') {
+                    closed = true
+                    break
+                } else {
+                    sb.append(ch)
+                }
+            }
+            if (!closed) return emptyList()
+            val value = sb.toString().trim()
+            if (value.isNotEmpty()) result.add(value)
+        }
+        return result
+    }
+
+    fun encode(paths: List<String>): String {
+        val cleaned = paths.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return "[]"
+        return cleaned.joinToString(prefix = "[", postfix = "]", separator = ",") { path ->
+            buildString {
+                append('"')
+                for (ch in path) {
+                    when (ch) {
+                        '"' -> append("\\\"")
+                        '\\' -> append("\\\\")
+                        '\n' -> append("\\n")
+                        '\r' -> append("\\r")
+                        '\t' -> append("\\t")
+                        else -> append(ch)
+                    }
+                }
+                append('"')
+            }
+        }
+    }
+}

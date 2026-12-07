@@ -7,6 +7,7 @@ import com.qingji.todo.reminder.CalendarSyncManager
 import com.qingji.todo.reminder.CalendarSyncOutcome
 import com.qingji.todo.reminder.ReminderScheduler
 import com.qingji.todo.util.DateTimeUtil
+import com.qingji.todo.util.TodoImageStorage
 import com.qingji.todo.widget.WidgetUpdater
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,7 @@ class TodoRepository(
         subtasks: List<SubTask> = emptyList(),
         syncToCalendar: Boolean = false,
         systemAlarmAdded: Boolean = false,
+        imagePaths: List<String> = emptyList(),
         onCalendarResult: ((CalendarSyncOutcome) -> Unit)? = null
     ): Long {
         val cleanTitle = title.trim()
@@ -56,7 +58,8 @@ class TodoRepository(
             subtasksJson = SubTaskCodec.encode(subtasks),
             syncToCalendar = effectiveCalendarSync,
             calendarEventId = null,
-            systemAlarmAdded = effectiveSystemAlarm
+            systemAlarmAdded = effectiveSystemAlarm,
+            imagePathsJson = ImagePathCodec.encode(imagePaths)
         )
         val newId = dao.insert(item)
         var saved = item.copy(id = newId)
@@ -250,6 +253,8 @@ class TodoRepository(
     suspend fun clearCompleted() {
         val all = dao.getAllSync()
         val completed = all.filter { it.isCompleted }
+        val activeImagePaths = all.filterNot { it.isCompleted }.flatMap { it.imagePaths() }.toSet()
+        val orphanImages = completed.flatMap { it.imagePaths() }.filterNot { it in activeImagePaths }
         completed.forEach {
             ReminderScheduler.cancel(context, it.id)
             ReminderScheduler.dismissNotification(context, it.id)
@@ -260,6 +265,11 @@ class TodoRepository(
             }
         }
         dao.deleteCompleted()
+        if (orphanImages.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                TodoImageStorage.deleteImageFiles(orphanImages)
+            }
+        }
         syncExternalSurfaces()
     }
 

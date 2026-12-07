@@ -256,7 +256,7 @@ class MainActivity : ComponentActivity() {
                     onSelectFilter = viewModel::selectFilter,
                     onSelectCategory = viewModel::selectCategory,
                     onSelectDate = viewModel::selectDate,
-                    onAddTodo = { title, note, dueAt, reminder, repeat, category, subtasks, syncCal, alarmAdded ->
+                    onAddTodo = { title, note, dueAt, reminder, repeat, category, subtasks, syncCal, alarmAdded, imagePaths ->
                         viewModel.addTodo(
                             title = title,
                             note = note,
@@ -267,6 +267,7 @@ class MainActivity : ComponentActivity() {
                             subtasks = subtasks,
                             syncToCalendar = syncCal,
                             systemAlarmAdded = alarmAdded,
+                            imagePaths = imagePaths,
                             onCalendarResult = ::showCalendarWriteFeedback
                         )
                     },

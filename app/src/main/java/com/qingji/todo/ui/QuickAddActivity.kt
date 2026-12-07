@@ -27,10 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.EventAvailable
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
@@ -53,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +68,12 @@ import com.qingji.todo.data.RepeatRule
 import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.reminder.CalendarSyncManager
 import com.qingji.todo.ui.components.CustomDateTimePickerFlow
+import com.qingji.todo.ui.components.TodoImageAttachmentStrip
+import com.qingji.todo.ui.components.TodoImagePreviewDialog
 import com.qingji.todo.ui.theme.QingJiTheme
 import com.qingji.todo.util.DateTimeUtil
 import com.qingji.todo.util.NaturalLanguageTodoParser
+import com.qingji.todo.util.TodoImageStorage
 import kotlinx.coroutines.launch
 
 /**
@@ -89,17 +96,18 @@ class QuickAddActivity : ComponentActivity() {
                     calendarPermissionGranted = hasCalendarPerm,
                     defaultSyncToCalendar = defaultCalendarSync,
                     onDismiss = { finish() },
-                    onSave = { title, dueAtMillis, repeatRule, category, syncToCalendar ->
+                    onSave = { title, note, imagePaths, dueAtMillis, repeatRule, category, syncToCalendar ->
                         scope.launch {
                             var calendarToast: String? = null
                             repository.addTodo(
                                 title = title,
-                                note = "",
+                                note = note,
                                 dueAtMillis = dueAtMillis,
                                 reminderEnabled = dueAtMillis != null,
                                 repeatRule = repeatRule,
                                 category = category,
                                 syncToCalendar = syncToCalendar && dueAtMillis != null && hasCalendarPerm,
+                                imagePaths = imagePaths,
                                 onCalendarResult = { outcome ->
                                     calendarToast = if (outcome.succeeded) {
                                         "已添加待办并同步至日历「${outcome.calendarName ?: "系统日历"}」"
@@ -129,14 +137,24 @@ internal fun QuickAddOverlay(
     onDismiss: () -> Unit,
     onSave: (
         title: String,
+        note: String,
+        imagePaths: List<String>,
         dueAtMillis: Long?,
         repeatRule: RepeatRule,
         category: TodoCategory,
         syncToCalendar: Boolean
     ) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     var title by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var showNoteField by remember { mutableStateOf(false) }
+    var showImageBar by remember { mutableStateOf(false) }
+    var imagePaths by remember { mutableStateOf<List<String>>(emptyList()) }
+    var isUploadingImage by remember { mutableStateOf(false) }
+    var previewImagePath by remember { mutableStateOf<String?>(null) }
     var dueAtMillis by remember { mutableStateOf<Long?>(null) }
     var repeatRule by remember { mutableStateOf(RepeatRule.NONE) }
     var category by remember { mutableStateOf(TodoCategory.GENERAL) }
@@ -151,9 +169,9 @@ internal fun QuickAddOverlay(
         if (title.isNotBlank()) {
             val auto = activeNlpSuggestion
             if (auto != null) {
-                onSave(auto.cleanedTitle, auto.dueAtMillis, auto.repeatRule, category, syncToCalendar)
+                onSave(auto.cleanedTitle, note.trim(), imagePaths, auto.dueAtMillis, auto.repeatRule, category, syncToCalendar)
             } else {
-                onSave(title.trim(), dueAtMillis, repeatRule, category, syncToCalendar && dueAtMillis != null)
+                onSave(title.trim(), note.trim(), imagePaths, dueAtMillis, repeatRule, category, syncToCalendar && dueAtMillis != null)
             }
         }
     }
@@ -194,6 +212,7 @@ internal fun QuickAddOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 Row(
@@ -299,6 +318,93 @@ internal fun QuickAddOverlay(
                             }
                         }
                     }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // 快捷备注与上传图片开关行
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = showNoteField || note.isNotBlank(),
+                        onClick = { showNoteField = !showNoteField },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.EditNote,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (note.isNotBlank()) "已写备注" else "添加备注",
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                    FilterChip(
+                        selected = showImageBar || imagePaths.isNotEmpty(),
+                        onClick = { showImageBar = !showImageBar },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (imagePaths.isNotEmpty()) "图片 (${imagePaths.size})" else "上传图片",
+                                fontSize = 12.sp
+                            )
+                        }
+                    )
+                }
+
+                if (showNoteField) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("输入备注信息（选填）") },
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+
+                if (showImageBar || imagePaths.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TodoImageAttachmentStrip(
+                        imagePaths = imagePaths,
+                        isUploading = isUploadingImage,
+                        thumbSize = 64.dp,
+                        onPickUris = { uris ->
+                            val remain = TodoImageStorage.MAX_IMAGES_PER_TODO - imagePaths.size
+                            if (remain <= 0) return@TodoImageAttachmentStrip
+                            scope.launch {
+                                isUploadingImage = true
+                                try {
+                                    val saved = TodoImageStorage.savePickedImages(context, uris, remain)
+                                    if (saved.isNotEmpty()) {
+                                        imagePaths = (imagePaths + saved).distinct().take(TodoImageStorage.MAX_IMAGES_PER_TODO)
+                                    }
+                                } finally {
+                                    isUploadingImage = false
+                                }
+                            }
+                        },
+                        onRemovePath = { path ->
+                            imagePaths = imagePaths.filterNot { it == path }
+                        },
+                        onPreviewPath = { path ->
+                            previewImagePath = path
+                        }
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -431,6 +537,13 @@ internal fun QuickAddOverlay(
                 dueAtMillis = picked
                 showCustomPicker = false
             }
+        )
+    }
+
+    previewImagePath?.let { path ->
+        TodoImagePreviewDialog(
+            imagePath = path,
+            onDismiss = { previewImagePath = null }
         )
     }
 }

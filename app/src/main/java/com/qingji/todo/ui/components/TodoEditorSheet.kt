@@ -49,12 +49,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,6 +68,8 @@ import com.qingji.todo.data.TodoCategory
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.util.DateTimeUtil
 import com.qingji.todo.util.NaturalLanguageTodoParser
+import com.qingji.todo.util.TodoImageStorage
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,15 +90,21 @@ fun TodoEditorSheet(
         category: TodoCategory,
         subtasks: List<SubTask>,
         syncToCalendar: Boolean,
-        systemAlarmAdded: Boolean
+        systemAlarmAdded: Boolean,
+        imagePaths: List<String>
     ) -> Unit,
     onDelete: ((TodoItem) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
 
     var title by remember(editingItem, initialDueAtMillis) { mutableStateOf(editingItem?.title.orEmpty()) }
     var note by remember(editingItem, initialDueAtMillis) { mutableStateOf(editingItem?.note.orEmpty()) }
+    var imagePaths by remember(editingItem, initialDueAtMillis) { mutableStateOf(editingItem?.imagePaths().orEmpty()) }
+    var isUploadingImage by remember { mutableStateOf(false) }
+    var previewImagePath by remember { mutableStateOf<String?>(null) }
     var dueAtMillis by remember(editingItem, initialDueAtMillis) {
         mutableStateOf(editingItem?.dueAtMillis ?: initialDueAtMillis)
     }
@@ -262,14 +272,49 @@ fun TodoEditorSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
+            Text(
+                text = if (imagePaths.isEmpty()) "备注与图片（选填）" else "备注与图片（已传 ${imagePaths.size}/${TodoImageStorage.MAX_IMAGES_PER_TODO} 张）",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+
             OutlinedTextField(
                 value = note,
                 onValueChange = { note = it },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("备注（选填）") },
+                placeholder = { Text("添加详细备注、地点或链接（选填）") },
                 minLines = 2,
-                maxLines = 3,
+                maxLines = 4,
                 shape = RoundedCornerShape(14.dp)
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            TodoImageAttachmentStrip(
+                imagePaths = imagePaths,
+                isUploading = isUploadingImage,
+                onPickUris = { uris ->
+                    val remain = TodoImageStorage.MAX_IMAGES_PER_TODO - imagePaths.size
+                    if (remain <= 0) return@TodoImageAttachmentStrip
+                    scope.launch {
+                        isUploadingImage = true
+                        try {
+                            val saved = TodoImageStorage.savePickedImages(context, uris, remain)
+                            if (saved.isNotEmpty()) {
+                                imagePaths = (imagePaths + saved).distinct().take(TodoImageStorage.MAX_IMAGES_PER_TODO)
+                            }
+                        } finally {
+                            isUploadingImage = false
+                        }
+                    }
+                },
+                onRemovePath = { path ->
+                    imagePaths = imagePaths.filterNot { it == path }
+                },
+                onPreviewPath = { path ->
+                    previewImagePath = path
+                }
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -741,7 +786,8 @@ fun TodoEditorSheet(
                             category,
                             finalSubs,
                             finalSyncCalendar,
-                            finalAlarmAdded
+                            finalAlarmAdded,
+                            imagePaths
                         )
                     }
                 },
@@ -768,6 +814,13 @@ fun TodoEditorSheet(
                 applyDueTime(picked)
                 showCustomPicker = false
             }
+        )
+    }
+
+    previewImagePath?.let { path ->
+        TodoImagePreviewDialog(
+            imagePath = path,
+            onDismiss = { previewImagePath = null }
         )
     }
 }

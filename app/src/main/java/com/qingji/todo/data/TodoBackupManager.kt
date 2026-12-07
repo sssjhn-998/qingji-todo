@@ -12,7 +12,7 @@ import org.json.JSONObject
  */
 object TodoBackupManager {
 
-    private const val BACKUP_SCHEMA_VERSION = 4
+    private const val BACKUP_SCHEMA_VERSION = 5
 
     suspend fun exportToUri(context: Context, uri: Uri, items: List<TodoItem>): Result<Int> =
         withContext(Dispatchers.IO) {
@@ -37,6 +37,7 @@ object TodoBackupManager {
                                 put("subtasksJson", item.subtasksJson)
                                 put("syncToCalendar", item.syncToCalendar)
                                 put("systemAlarmAdded", item.systemAlarmAdded)
+                                put("imagePathsJson", item.imagePathsJson)
                             }
                         )
                     }
@@ -101,7 +102,8 @@ object TodoBackupManager {
                             subtasksJson = obj.optString("subtasksJson", "[]"),
                             syncToCalendar = obj.optBoolean("syncToCalendar", false) && due != null,
                             calendarEventId = null,
-                            systemAlarmAdded = obj.optBoolean("systemAlarmAdded", false) && due != null
+                            systemAlarmAdded = obj.optBoolean("systemAlarmAdded", false) && due != null,
+                            imagePathsJson = obj.optString("imagePathsJson", "[]")
                         )
                     )
                     imported++

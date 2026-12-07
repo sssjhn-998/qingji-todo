@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.qingji.todo.data.ImagePathCodec
 import com.qingji.todo.data.RepeatRule
 import com.qingji.todo.data.SubTask
 import com.qingji.todo.data.SubTaskCodec
@@ -91,9 +92,11 @@ import com.qingji.todo.ota.OtaReleaseInfo
 import com.qingji.todo.ota.OtaUiState
 import com.qingji.todo.reminder.CalendarAccountInfo
 import com.qingji.todo.ui.components.CalendarAgendaSheet
+import com.qingji.todo.ui.components.LocalTodoImageThumbnail
 import com.qingji.todo.ui.components.OriginOsGuideSheet
 import com.qingji.todo.ui.components.StartupPermissionCheckDialog
 import com.qingji.todo.ui.components.TodoEditorSheet
+import com.qingji.todo.ui.components.TodoImagePreviewDialog
 import com.qingji.todo.ui.components.VivoManualConfirmDialog
 import com.qingji.todo.ui.theme.AppleBlue
 import com.qingji.todo.ui.theme.AppleBlueDark
@@ -139,7 +142,7 @@ fun MainScreen(
     onSelectFilter: (TodoFilter) -> Unit,
     onSelectCategory: (TodoCategory?) -> Unit,
     onSelectDate: (LocalDate?) -> Unit = {},
-    onAddTodo: (String, String, Long?, Boolean, RepeatRule, TodoCategory, List<SubTask>, Boolean, Boolean) -> Unit,
+    onAddTodo: (String, String, Long?, Boolean, RepeatRule, TodoCategory, List<SubTask>, Boolean, Boolean, List<String>) -> Unit,
     onUpdateTodo: (TodoItem) -> Unit,
     onToggleComplete: (Long) -> Unit,
     onPostponeOneDay: (Long, (Long?) -> Unit) -> Unit,
@@ -178,6 +181,7 @@ fun MainScreen(
     var editingItem by remember { mutableStateOf<TodoItem?>(null) }
     var editorInitialDueAtMillis by remember { mutableStateOf<Long?>(null) }
     var showCalendarSheet by remember { mutableStateOf(false) }
+    var previewImagePath by remember { mutableStateOf<String?>(null) }
 
     // 支持从桌面小组件点击标题直达指定待办编辑页
     LaunchedEffect(externalEditTodoId, uiState.allItems) {
@@ -615,7 +619,8 @@ fun MainScreen(
                                                     showEditor = true
                                                 },
                                                 onSwipeDelete = { handleDeleteWithUndo(item) },
-                                                onSwipePostpone = { handlePostpone(item) }
+                                                onSwipePostpone = { handlePostpone(item) },
+                                                onPreviewImage = { previewImagePath = it }
                                             )
                                             if (index < uiState.priorOverdueItems.lastIndex) {
                                                 HorizontalDivider(
@@ -672,7 +677,8 @@ fun MainScreen(
                                                     showEditor = true
                                                 },
                                                 onSwipeDelete = { handleDeleteWithUndo(item) },
-                                                onSwipePostpone = { handlePostpone(item) }
+                                                onSwipePostpone = { handlePostpone(item) },
+                                                onPreviewImage = { previewImagePath = it }
                                             )
                                             if (index < group.items.lastIndex) {
                                                 HorizontalDivider(
@@ -750,7 +756,8 @@ fun MainScreen(
                                                     showEditor = true
                                                 },
                                                 onSwipeDelete = { handleDeleteWithUndo(item) },
-                                                onSwipePostpone = { handlePostpone(item) }
+                                                onSwipePostpone = { handlePostpone(item) },
+                                                onPreviewImage = { previewImagePath = it }
                                             )
                                             if (index < dateGroup.items.lastIndex) {
                                                 HorizontalDivider(
@@ -818,7 +825,7 @@ fun MainScreen(
                 showEditor = false
                 editorInitialDueAtMillis = null
             },
-            onSave = { title, note, dueAt, reminder, repeat, category, subtasks, syncToCalendar, systemAlarmAdded ->
+            onSave = { title, note, dueAt, reminder, repeat, category, subtasks, syncToCalendar, systemAlarmAdded, imagePaths ->
                 val current = editingItem
                 if (current == null) {
                     onAddTodo(
@@ -830,7 +837,8 @@ fun MainScreen(
                         category,
                         subtasks,
                         syncToCalendar,
-                        systemAlarmAdded
+                        systemAlarmAdded,
+                        imagePaths
                     )
                 } else {
                     onUpdateTodo(
@@ -843,7 +851,8 @@ fun MainScreen(
                             category = category.name,
                             subtasksJson = SubTaskCodec.encode(subtasks),
                             syncToCalendar = syncToCalendar,
-                            systemAlarmAdded = systemAlarmAdded
+                            systemAlarmAdded = systemAlarmAdded,
+                            imagePathsJson = ImagePathCodec.encode(imagePaths)
                         )
                     )
                 }
@@ -912,6 +921,13 @@ fun MainScreen(
                 onLaunchSettingCheck(CheckableSetting.VIVO_AUTOSTART)
             },
             onDismiss = onDismissVivoConfirmDialog
+        )
+    }
+
+    previewImagePath?.let { path ->
+        TodoImagePreviewDialog(
+            imagePath = path,
+            onDismiss = { previewImagePath = null }
         )
     }
 }
@@ -1026,7 +1042,8 @@ private fun SwipeableAppleTodoRow(
     onToggle: () -> Unit,
     onClick: () -> Unit,
     onSwipeDelete: () -> Unit,
-    onSwipePostpone: () -> Unit
+    onSwipePostpone: () -> Unit,
+    onPreviewImage: (String) -> Unit = {}
 ) {
     val latestDelete by rememberUpdatedState(onSwipeDelete)
     val latestPostpone by rememberUpdatedState(onSwipePostpone)
@@ -1093,7 +1110,8 @@ private fun SwipeableAppleTodoRow(
             greenAccent = greenAccent,
             redAccent = redAccent,
             onToggle = onToggle,
-            onClick = onClick
+            onClick = onClick,
+            onPreviewImage = onPreviewImage
         )
     }
 }
@@ -1105,7 +1123,8 @@ private fun AppleTodoRowContent(
     greenAccent: Color,
     redAccent: Color,
     onToggle: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onPreviewImage: (String) -> Unit = {}
 ) {
     val now = System.currentTimeMillis()
     val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
@@ -1115,6 +1134,7 @@ private fun AppleTodoRowContent(
     val repeat = item.repeatEnum()
     val category = item.categoryEnum()
     val subtasks = remember(item.subtasksJson) { item.subtasks() }
+    val imagePaths = remember(item.imagePathsJson) { item.imagePaths() }
 
     val statusColor by animateColorAsState(
         targetValue = when {
@@ -1254,9 +1274,44 @@ private fun AppleTodoRowContent(
                     text = item.note,
                     fontSize = 12.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (item.isCompleted) 0.55f else 0.88f),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            if (imagePaths.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val visibleThumbs = imagePaths.take(3)
+                    visibleThumbs.forEach { path ->
+                        LocalTodoImageThumbnail(
+                            path = path,
+                            size = 42.dp,
+                            cornerRadius = 8.dp,
+                            onClick = { onPreviewImage(path) }
+                        )
+                    }
+                    if (imagePaths.size > 3) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable(onClick = onClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "+${imagePaths.size - 3}",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
 
             val showMeta = item.reminderEnabled || repeat != RepeatRule.NONE || subtasks.isNotEmpty() || item.syncToCalendar || item.systemAlarmAdded

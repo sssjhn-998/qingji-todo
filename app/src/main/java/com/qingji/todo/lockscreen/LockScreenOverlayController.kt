@@ -21,15 +21,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -37,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +55,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LifecycleOwner
@@ -83,6 +90,42 @@ object LockScreenVisibilityGuard {
         if (!isKeyguardLocked) return true
         if (isDeviceSecure && !isDeviceLocked) return true
         return false
+    }
+}
+
+/**
+ * 锁屏悬浮窗安全区布局策略（纯函数，可 100% 单元测试）：
+ * - 顶部起于 36.5% 屏高：完整避开 OriginOS / Android 锁屏大时钟与天气/日出小组件（约 27%-34.5%）；
+ * - 底部硬上限 64.5% 屏高：确保无论待办数量多少，窗口下沿始终停留在屏下指纹解锁区（约 69%-77%）上方，
+ *   不遮挡指纹图标，也不拦截指纹区域触控；超出高度的待办在卡片内部平滑滚动查看。
+ */
+data class LockScreenOverlayBounds(
+    val topYPx: Int,
+    val maxHeightPx: Int,
+    val maxHeightDp: Float,
+    val safeBottomYPx: Int
+)
+
+object LockScreenLayoutPolicy {
+    const val TOP_RATIO = 0.365f
+    const val SAFE_BOTTOM_RATIO = 0.645f
+    const val MIN_HEIGHT_DP = 136f
+    const val MAX_HEIGHT_DP = 250f
+
+    fun computeOverlayBounds(screenHeightPx: Int, density: Float): LockScreenOverlayBounds {
+        val safeHeight = screenHeightPx.coerceAtLeast(1)
+        val safeDensity = density.coerceAtLeast(1f)
+        val topY = (safeHeight * TOP_RATIO).toInt().coerceAtLeast(0)
+        val safeBottomY = (safeHeight * SAFE_BOTTOM_RATIO).toInt().coerceAtLeast(topY + 1)
+        val availablePx = (safeBottomY - topY).coerceAtLeast(1)
+        val clampedDp = (availablePx / safeDensity).coerceIn(MIN_HEIGHT_DP, MAX_HEIGHT_DP)
+        val finalMaxHeightPx = minOf((clampedDp * safeDensity).toInt(), availablePx).coerceAtLeast(1)
+        return LockScreenOverlayBounds(
+            topYPx = topY,
+            maxHeightPx = finalMaxHeightPx,
+            maxHeightDp = finalMaxHeightPx / safeDensity,
+            safeBottomYPx = safeBottomY
+        )
     }
 }
 
@@ -130,8 +173,10 @@ class LockScreenOverlayController(
             } else {
                 context.resources.displayMetrics.heightPixels
             }
-            // 位于屏幕 39% 高度处：完整避开 OriginOS 锁屏时钟与天气/日出挂件（约 27%-35%），且远高于指纹区（约 70%）
-            val targetTopY = (screenHeight * 0.39f).toInt()
+            // 计算指纹安全区内的悬浮窗位置与硬高度上限：绝不向下延伸遮挡指纹解锁
+            val bounds = LockScreenLayoutPolicy.computeOverlayBounds(screenHeight, density)
+            val targetTopY = bounds.topYPx
+            val maxCardHeightDp = bounds.maxHeightDp.dp
             val cardWidthPx = (336f * density).toInt()
 
             val composeView = ComposeView(context).apply {
@@ -140,6 +185,7 @@ class LockScreenOverlayController(
                 setContent {
                     LockScreenLiquidGlassWidgetCard(
                         items = pendingItems,
+                        maxCardHeight = maxCardHeightDp,
                         onComplete = { item ->
                             val remaining = pendingItems.filterNot { it.id == item.id }
                             pendingItems = remaining
@@ -272,16 +318,16 @@ fun LockScreenLiquidGlassWidgetCard(
     items: List<TodoItem>,
     onComplete: (TodoItem) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    maxCardHeight: Dp = 224.dp
 ) {
     if (items.isEmpty()) return
     val now = System.currentTimeMillis()
     val overdueCount = items.count { DateTimeUtil.isOverdue(it.dueAtMillis, it.isCompleted, now) }
-    val orderedByPeriod = DateTimeUtil.groupByDayPeriod(items).flatMap { it.items }
-    val visible = orderedByPeriod.take(4)
-    val visibleGroups = DateTimeUtil.groupByDayPeriod(visible)
+    val orderedGroups = DateTimeUtil.groupByDayPeriod(items)
+    var collapsed by remember { mutableStateOf(false) }
 
-    val glassShape = RoundedCornerShape(26.dp)
+    val glassShape = RoundedCornerShape(24.dp)
     val glassFill = Brush.verticalGradient(
         colors = listOf(
             Color(0x4A263042),
@@ -311,16 +357,19 @@ fun LockScreenLiquidGlassWidgetCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .heightIn(max = maxCardHeight)
             .clip(glassShape)
             .background(glassFill)
             .background(glassSpecularOverlay)
             .border(BorderStroke(0.85.dp, glassRim), glassShape)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 15.dp, vertical = 10.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 极简液态玻璃顶栏：纯白微图标 + 提醒事项 + 轻透计数胶囊 + 逾期提示 + 隐形关闭键
+            // 极简液态玻璃顶栏：点击可一键折叠/展开，避让锁屏通知与指纹区
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { collapsed = !collapsed },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -374,6 +423,31 @@ fun LockScreenLiquidGlassWidgetCard(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
+                if (collapsed) {
+                    Text(
+                        text = "展开",
+                        style = TextStyle(
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp,
+                            shadow = legibleShadow
+                        )
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable { collapsed = !collapsed },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (collapsed) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp,
+                        contentDescription = if (collapsed) "展开待办" else "折叠待办",
+                        tint = Color.White.copy(alpha = 0.72f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(2.dp))
                 Box(
                     modifier = Modifier
                         .size(22.dp)
@@ -390,183 +464,193 @@ fun LockScreenLiquidGlassWidgetCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-            HorizontalDivider(thickness = 0.5.dp, color = Color(0x2BFFFFFF))
+            if (!collapsed) {
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(thickness = 0.5.dp, color = Color(0x2BFFFFFF))
 
-            visibleGroups.forEachIndexed { groupIdx, group ->
-                val periodAccent = when (group.period) {
-                    DayPeriod.MORNING -> Color(0xFFFFD166)
-                    DayPeriod.AFTERNOON -> Color(0xFFFFB36B)
-                    DayPeriod.EVENING -> Color(0xFFB8B8FF)
-                    DayPeriod.UNSCHEDULED -> Color.White.copy(alpha = 0.72f)
-                }
-                Row(
+                // 卡片内部可滚动列表：待办再多也严格控制在指纹安全线上方，支持上下滑动查看全部
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = if (groupIdx == 0) 6.dp else 8.dp, bottom = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(periodAccent)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = group.period.sectionLabel,
-                        style = TextStyle(
-                            color = periodAccent,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            shadow = legibleShadow
-                        )
-                    )
-                }
-
-                group.items.forEachIndexed { idx, item ->
-                    val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
-                    val timeOnly = item.dueAtMillis?.let { DateTimeUtil.formatTimeOnly(it) }
-                    val shortDateTag = item.dueAtMillis?.let { DateTimeUtil.formatShortDateTag(it, now) }
-                    val periodLine = when {
-                        timeOnly == null -> "未定时"
-                        shortDateTag != null -> "$shortDateTag·${group.period.shortLabel}"
-                        else -> group.period.shortLabel
-                    }
-                    val statusBg = when {
-                        item.isCompleted -> Color(0x3D30D158)
-                        overdue -> Color(0x45FF453A)
-                        else -> Color(0x24FFFFFF)
-                    }
-                    val statusTint = when {
-                        item.isCompleted -> Color(0xFF9BF6B0)
-                        overdue -> Color(0xFFFFD4D0)
-                        else -> Color.White.copy(alpha = 0.90f)
-                    }
-                    val statusLabel = when {
-                        item.isCompleted -> "已完成"
-                        overdue -> "已逾期"
-                        else -> "未完成"
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onComplete(item) }
-                            .padding(vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // 1. 左侧：时间 + 上午/下午/晚上
-                        Column(
-                            modifier = Modifier.width(48.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                    orderedGroups.forEachIndexed { groupIdx, group ->
+                        val periodAccent = when (group.period) {
+                            DayPeriod.MORNING -> Color(0xFFFFD166)
+                            DayPeriod.AFTERNOON -> Color(0xFFFFB36B)
+                            DayPeriod.EVENING -> Color(0xFFB8B8FF)
+                            DayPeriod.UNSCHEDULED -> Color.White.copy(alpha = 0.72f)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = if (groupIdx == 0) 5.dp else 6.dp, bottom = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(periodAccent)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
                             Text(
-                                text = timeOnly ?: "全天",
+                                text = group.period.sectionLabel,
                                 style = TextStyle(
-                                    color = if (overdue) Color(0xFFFFB4AE) else Color.White,
-                                    fontSize = if (timeOnly != null) 13.sp else 11.5.sp,
+                                    color = periodAccent,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     shadow = legibleShadow
-                                ),
-                                maxLines = 1
-                            )
-                            Text(
-                                text = periodLine,
-                                style = TextStyle(
-                                    color = if (overdue) Color(0xFFFFB4AE) else periodAccent,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    shadow = legibleShadow
-                                ),
-                                maxLines = 1
+                                )
                             )
                         }
 
-                        Spacer(modifier = Modifier.width(7.dp))
-                        Box(
-                            modifier = Modifier
-                                .width(2.dp)
-                                .height(24.dp)
-                                .clip(RoundedCornerShape(1.dp))
-                                .background(if (overdue) Color(0xFFFF7A72) else periodAccent.copy(alpha = 0.85f))
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        group.items.forEachIndexed { idx, item ->
+                            val overdue = DateTimeUtil.isOverdue(item.dueAtMillis, item.isCompleted, now)
+                            val timeOnly = item.dueAtMillis?.let { DateTimeUtil.formatTimeOnly(it) }
+                            val shortDateTag = item.dueAtMillis?.let { DateTimeUtil.formatShortDateTag(it, now) }
+                            val periodLine = when {
+                                timeOnly == null -> "未定时"
+                                shortDateTag != null -> "$shortDateTag·${group.period.shortLabel}"
+                                else -> group.period.shortLabel
+                            }
+                            val statusBg = when {
+                                item.isCompleted -> Color(0x3D30D158)
+                                overdue -> Color(0x45FF453A)
+                                else -> Color(0x24FFFFFF)
+                            }
+                            val statusTint = when {
+                                item.isCompleted -> Color(0xFF9BF6B0)
+                                overdue -> Color(0xFFFFD4D0)
+                                else -> Color.White.copy(alpha = 0.90f)
+                            }
+                            val statusLabel = when {
+                                item.isCompleted -> "已完成"
+                                overdue -> "已逾期"
+                                else -> "未完成"
+                            }
 
-                        // 2. 中间：待办标题
-                        Text(
-                            text = item.title,
-                            style = TextStyle(
-                                color = Color.White,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                shadow = legibleShadow
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        // 3. 右侧：完成状态胶囊
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = statusBg
-                        ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onComplete(item) }
+                                    .padding(vertical = 5.5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                // 1. 左侧：时间 + 上午/下午/晚上
+                                Column(
+                                    modifier = Modifier.width(48.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = timeOnly ?: "全天",
+                                        style = TextStyle(
+                                            color = if (overdue) Color(0xFFFFB4AE) else Color.White,
+                                            fontSize = if (timeOnly != null) 12.5.sp else 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            shadow = legibleShadow
+                                        ),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = periodLine,
+                                        style = TextStyle(
+                                            color = if (overdue) Color(0xFFFFB4AE) else periodAccent,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            shadow = legibleShadow
+                                        ),
+                                        maxLines = 1
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(7.dp))
                                 Box(
                                     modifier = Modifier
-                                        .size(13.dp)
-                                        .clip(CircleShape)
-                                        .border(1.3.dp, statusTint, CircleShape),
-                                    contentAlignment = Alignment.Center
+                                        .width(2.dp)
+                                        .height(22.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(if (overdue) Color(0xFFFF7A72) else periodAccent.copy(alpha = 0.85f))
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                // 2. 中间：待办标题
+                                Text(
+                                    text = item.title,
+                                    style = TextStyle(
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        shadow = legibleShadow
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                // 3. 右侧：完成状态胶囊
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = statusBg
                                 ) {
-                                    if (item.isCompleted) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = statusTint,
-                                            modifier = Modifier.size(9.dp)
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .border(1.2.dp, statusTint, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (item.isCompleted) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = statusTint,
+                                                    modifier = Modifier.size(8.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = statusLabel,
+                                            color = statusTint,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = statusLabel,
-                                    color = statusTint,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
+                            }
+
+                            if (idx < group.items.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 65.dp),
+                                    thickness = 0.5.dp,
+                                    color = Color(0x1FFFFFFF)
                                 )
                             }
                         }
                     }
-
-                    if (idx < group.items.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 65.dp),
-                            thickness = 0.5.dp,
-                            color = Color(0x1FFFFFFF)
-                        )
-                    }
                 }
-            }
 
-            if (items.size > visible.size) {
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "还有 ${items.size - visible.size} 项待办",
-                    style = TextStyle(
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 11.sp,
-                        shadow = legibleShadow
-                    ),
-                    modifier = Modifier.padding(start = 4.dp)
-                )
+                if (items.size > 3) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "共 ${items.size} 项待办 · 上下滑动查看全部",
+                        style = TextStyle(
+                            color = Color.White.copy(alpha = 0.68f),
+                            fontSize = 10.sp,
+                            shadow = legibleShadow
+                        ),
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
             }
         }
     }

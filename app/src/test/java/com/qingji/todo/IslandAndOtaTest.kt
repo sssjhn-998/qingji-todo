@@ -1,11 +1,13 @@
 package com.qingji.todo
 
+import com.qingji.todo.data.ImagePathCodec
 import com.qingji.todo.data.RepeatRule
 import com.qingji.todo.data.TodoItem
 import com.qingji.todo.island.CutoutGeometryCalculator
 import com.qingji.todo.island.IslandGestureClassifier
 import com.qingji.todo.island.IslandGestureResult
 import com.qingji.todo.island.IslandPlacementCalculator
+import com.qingji.todo.lockscreen.LockScreenLayoutPolicy
 import com.qingji.todo.lockscreen.LockScreenVisibilityGuard
 import com.qingji.todo.ota.OtaUpdateManager
 import com.qingji.todo.util.DateTimeUtil
@@ -171,5 +173,42 @@ class IslandAndOtaTest {
         assertEquals(listOf(4L), groups[1].items.map { it.id })
         assertEquals(listOf(1L), groups[2].items.map { it.id })
         assertEquals(listOf(2L), groups[3].items.map { it.id })
+    }
+
+    @Test
+    fun lockScreenOverlayBoundsStayStrictlyAboveFingerprintZone() {
+        val devices = listOf(
+            2400 to 3.0f, // 常见 1080×2400 全面屏
+            2800 to 3.5f, // vivo X 系列 1.5K 屏
+            3200 to 4.0f, // 2K 屏
+            1920 to 3.0f  // 紧凑 16:9 屏
+        )
+        for ((heightPx, density) in devices) {
+            val bounds = LockScreenLayoutPolicy.computeOverlayBounds(heightPx, density)
+            val bottomPx = bounds.topYPx + bounds.maxHeightPx
+            assertTrue(
+                "Overlay top must clear lock screen clock/weather on ${heightPx}px",
+                bounds.topYPx >= (heightPx * 0.35f).toInt()
+            )
+            assertTrue(
+                "Overlay bottom ($bottomPx) must stay strictly above fingerprint zone (${bounds.safeBottomYPx}) on ${heightPx}px",
+                bottomPx <= bounds.safeBottomYPx
+            )
+            assertTrue(
+                "Overlay bottom must leave clear gap before 68% fingerprint ring on ${heightPx}px",
+                bottomPx < (heightPx * 0.68f).toInt()
+            )
+            assertTrue("Max height must be positive", bounds.maxHeightDp > 100f)
+        }
+    }
+
+    @Test
+    fun imagePathCodecHandlesEncodeDecodeAndDeduplication() {
+        assertEquals(emptyList<String>(), ImagePathCodec.decode(null))
+        assertEquals(emptyList<String>(), ImagePathCodec.decode(""))
+        assertEquals(emptyList<String>(), ImagePathCodec.decode("not-json"))
+
+        val encoded = ImagePathCodec.encode(listOf("/a/1.jpg", " /a/1.jpg ", "", "/a/2.jpg"))
+        assertEquals(listOf("/a/1.jpg", "/a/2.jpg"), ImagePathCodec.decode(encoded))
     }
 }

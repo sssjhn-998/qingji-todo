@@ -148,6 +148,7 @@ class MainViewModel(
         subtasks: List<SubTask> = emptyList(),
         syncToCalendar: Boolean = false,
         systemAlarmAdded: Boolean = false,
+        imagePaths: List<String> = emptyList(),
         onCalendarResult: ((CalendarSyncOutcome) -> Unit)? = null
     ) {
         viewModelScope.launch {
@@ -161,6 +162,7 @@ class MainViewModel(
                 subtasks = subtasks,
                 syncToCalendar = syncToCalendar,
                 systemAlarmAdded = systemAlarmAdded,
+                imagePaths = imagePaths,
                 onCalendarResult = onCalendarResult
             )
         }

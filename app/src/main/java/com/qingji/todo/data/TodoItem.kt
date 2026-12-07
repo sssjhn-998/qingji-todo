@@ -19,9 +19,11 @@ data class TodoItem(
     val subtasksJson: String = "[]",
     val syncToCalendar: Boolean = false,
     val calendarEventId: Long? = null,
-    val systemAlarmAdded: Boolean = false
+    val systemAlarmAdded: Boolean = false,
+    val imagePathsJson: String = "[]"
 ) {
     fun repeatEnum(): RepeatRule = RepeatRule.fromName(repeatRule)
     fun categoryEnum(): TodoCategory = TodoCategory.fromName(category)
     fun subtasks(): List<SubTask> = SubTaskCodec.decode(subtasksJson)
+    fun imagePaths(): List<String> = ImagePathCodec.decode(imagePathsJson)
 }
