@@ -1,0 +1,8 @@
+{
+    "versionCode":  31,
+    "versionName":  "1.5.16",
+    "releaseNotes":  "1. 修复锁屏待办过多时遮挡屏下指纹解锁的问题：为锁屏悬浮窗增加指纹区安全高度硬上限（最高 64.5% 屏高），支持卡片内上下平滑滚动查看全部待办，并支持点击顶栏一键折叠/展开\n2. 新增待办上传图片与备注功能：新建/编辑待办及桌面快记浮窗均支持填写详细备注与上传最多 6 张图片（自动压缩并本地持久保存），首页待办列表直接展示缩略图并支持点击全屏预览",
+    "apkUrl":  "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v1.5.16.apk",
+    "sha256":  "222650bf5ccfc23875efbfcc892c52fff61c2fc5c59d62266cfa33b308502a1c",
+    "forceUpdate":  false
+}
