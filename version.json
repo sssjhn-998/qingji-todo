@@ -1,0 +1,8 @@
+{
+  "versionCode": 33,
+  "versionName": "2.0.0",
+  "releaseNotes": "1. 全新「时钟表盘 + 时间块」界面重构（Timely 风格）：支持今日时钟表盘、多视图日程、番茄专注计时及灵活时间块管理\n2. 数据库升级至 v7（MIGRATION_6_7），新增时长（durationMinutes）、主题色（colorHex）、重要/紧急/固定标记等字段，并与 Windows 桌面端实现 WebDAV 双向云同步\n3. 持续适配 vivo X300 (OriginOS) 灵动岛、锁屏卡片与桌面小组件体验",
+  "apkUrl": "https://sssjhn-998.github.io/qingji-todo/qingji-todo-v2.0.0.apk",
+  "sha256": "93453659430ce5c49efee73ddea8062928eff781ef406ea6c28d3ece43943c5e",
+  "forceUpdate": false
+}
